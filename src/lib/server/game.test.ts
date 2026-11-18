@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { fold } from '$lib/text';
-import { bonusAt, cellState, endOf, eventEnd, isSameDay, points, rankBoard, recap } from './game';
+import { bonusAt, cellState, endOf, eventEnd, isSameDay, points, rankBoard, recap, scoringOf } from './game';
 
 const s = { pointsCorrect: 100, pointsCatchup: 50, bonusMax: 50, bonusMinutes: 60 };
 const min = 60_000;
 
 describe('points', () => {
+	it('case sans bonus : 100 pts même à la première seconde', () => {
+		expect(points(1, true, 0, scoringOf(s, { noBonus: true }))).toBe(100);
+		expect(points(1, true, 0, scoringOf(s, { noBonus: false }))).toBe(150);
+	});
 	it('bonus linéaire de 50 à 0 sur 60 min le jour J', () => {
 		expect(points(1, true, 0, s)).toBe(150);
 		expect(points(1, true, 30 * min, s)).toBe(125);

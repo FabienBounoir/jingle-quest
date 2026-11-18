@@ -2,13 +2,14 @@
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { answerLists, answers, days, db, listItems, questionAnswers, questions, reveals, users } from '$lib/server/db';
 import { BLUR_MULTIPLIERS, LAST_STAGE } from '$lib/blur';
-import { cellState, endOf, isSameDay, points, recap, type CellState } from './game';
+import { cellState, endOf, isSameDay, points, recap, scoringOf, type CellState } from './game';
 import { inArray } from 'drizzle-orm';
 import { BadAnswer, answerText, scoreAnswer, solutionText, type PinSolution, type Point, type TypedQuestion, type WordSolution, type ZoneSolution } from './questionTypes';
 import { LIST_TYPES, STAGED_TYPES, type QuestionType } from './db/schema';
 import { WORD_TRIES, normalizeWord, wordMarks } from '$lib/word';
 import { getAnswered, getRanking, onAnswer } from './live';
 import { getSettings } from './settings';
+import { localParts } from './tz';
 
 // ---------- Question (même contenu pour tous : cache process) ----------
 
@@ -90,7 +91,7 @@ export async function getQuestion(id: number): Promise<QuestionPayload> {
 
 export async function getDays() {
 	return db
-		.select({ date: days.date, opensAt: days.opensAt, questionId: days.questionId })
+		.select({ date: days.date, opensAt: days.opensAt, questionId: days.questionId, noBonus: days.noBonus })
 		.from(days)
 		.where(eq(days.excluded, false))
 		.orderBy(asc(days.date));
@@ -98,10 +99,27 @@ export async function getDays() {
 
 export async function getDay(date: string) {
 	const [d] = await db
-		.select({ date: days.date, opensAt: days.opensAt, questionId: days.questionId, excluded: days.excluded })
+		.select({ date: days.date, opensAt: days.opensAt, questionId: days.questionId, excluded: days.excluded, noBonus: days.noBonus })
 		.from(days)
 		.where(eq(days.date, date));
 	return d && !d.excluded ? d : null;
+}
+
+export type PlayDay = NonNullable<Awaited<ReturnType<typeof getDay>>>;
+
+/**
+ * Aperçu admin d'une quête, rattachée à un jour ou non : une case fictive datée d'aujourd'hui qui « ouvre
+ * demain », donc jamais ouverte. Les réponses y sont testées comme à la seconde d'ouverture, jamais enregistrées.
+ */
+export async function previewDay(questionId: number): Promise<PlayDay | null> {
+	const [q] = await db
+		.select({ id: questions.id, noBonus: days.noBonus })
+		.from(questions)
+		.leftJoin(days, eq(days.questionId, questions.id))
+		.where(eq(questions.id, questionId));
+	if (!q) return null;
+	const s = await getSettings();
+	return { date: localParts(new Date(), s.timezone).date, opensAt: new Date(Date.now() + 86_400_000), questionId: q.id, excluded: false, noBonus: q.noBonus ?? false };
 }
 
 export async function userAnswers(userId: string) {
@@ -223,10 +241,9 @@ export type UnblurResult = { ok: true; stage: number } | { ok: false; status: 40
  * Défloute d'un niveau (définitif : les points max baissent). Refusé une fois la réponse envoyée, avant
  * l'ouverture ou après la fin. Un seul UPDATE atomique : deux clics simultanés comptent bien pour deux.
  */
-export async function unblur(userId: string, date: string): Promise<UnblurResult> {
+export async function unblur(userId: string, day: PlayDay | null): Promise<UnblurResult> {
 	const s = await getSettings();
 	const now = new Date();
-	const day = await getDay(date);
 	if (!day?.questionId) return { ok: false, status: 404, error: 'Pas de quête ce jour-là.' };
 	if (day.opensAt > now || now >= endOf(s)) return { ok: false, status: 403, error: 'Cette case n’est pas jouable.' };
 	const q = await loadQuestion(day.questionId);
@@ -263,12 +280,11 @@ export type GuessResult = { ok: true; guesses: WordGuess[]; answer: AnswerResult
  * épuisés, la réponse est enregistrée comme les autres types. Aperçu admin (`dryRun`) : rien n'est écrit,
  * les essais précédents viennent du formulaire.
  */
-export async function guessWord(user: { id: string; displayName: string }, date: string, fd: FormData, opts: { dryRun: boolean }): Promise<GuessResult> {
+export async function guessWord(user: { id: string; displayName: string }, day: PlayDay | null, fd: FormData, opts: { dryRun: boolean }): Promise<GuessResult> {
 	const s = await getSettings();
 	const now = new Date();
-	const day = await getDay(date);
 	if (!day?.questionId) return { ok: false, status: 404, error: 'Pas de quête ce jour-là.' };
-	if ((!opts.dryRun && day.opensAt > now) || now >= endOf(s)) return { ok: false, status: 403, error: 'Cette case n’est pas jouable.' };
+	if (!opts.dryRun && (day.opensAt > now || now >= endOf(s))) return { ok: false, status: 403, error: 'Cette case n’est pas jouable.' };
 	const q = await loadQuestion(day.questionId);
 	if (q.type !== 'word') return { ok: false, status: 400, error: 'Pas de mot mystère ici.' };
 	const word = (q.secret as WordSolution).word;
@@ -298,7 +314,7 @@ export async function guessWord(user: { id: string; displayName: string }, date:
 		guesses = r.guesses;
 	}
 	const finished = guesses.includes(word) || guesses.length >= WORD_TRIES;
-	const answer = finished ? await submitAnswer(user, date, wordForm(guesses), opts) : null;
+	const answer = finished ? await submitAnswer(user, day, wordForm(guesses), opts) : null;
 	return { ok: true, guesses: withMarks(guesses, word), answer };
 }
 
@@ -320,13 +336,12 @@ export type AnswerResult =
  */
 export async function submitAnswer(
 	user: { id: string; displayName: string },
-	date: string,
+	day: PlayDay | null,
 	fd: FormData,
 	opts: { dryRun: boolean }
 ): Promise<AnswerResult> {
 	const s = await getSettings();
 	const now = new Date();
-	const day = await getDay(date);
 	if (!day?.questionId) return { ok: false, status: 404, error: 'Pas de quête ce jour-là.' };
 	if (!opts.dryRun && day.opensAt > now) return { ok: false, status: 403, error: 'Cette case n’est pas encore ouverte.' };
 	if (!opts.dryRun && now >= endOf(s)) return { ok: false, status: 403, error: 'L’événement est terminé.' };
@@ -367,7 +382,7 @@ export async function submitAnswer(
 	// Aperçu d'une case pas encore ouverte : on simule une réponse à la seconde d'ouverture.
 	const early = day.opensAt > now;
 	const elapsedMs = early ? 0 : now.getTime() - day.opensAt.getTime();
-	const pts = points(score, early || isSameDay(day.date, now, s.timezone), elapsedMs, s);
+	const pts = points(score, early || isSameDay(day.date, now, s.timezone), elapsedMs, scoringOf(s, day));
 	if (opts.dryRun) return { ok: true, score, correct, points: pts, dryRun: true };
 
 	// La clé primaire (user, question) EST la règle « une seule tentative » : pas de course possible.

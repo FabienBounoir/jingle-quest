@@ -64,7 +64,7 @@ Les points partiels s'appliquent au barème complet, bonus de rapidité compris.
 
 ### 3.4 Score et classement
 
-- Bonne réponse le jour J : **100 points**, plus un **bonus de rapidité** qui décroît de façon linéaire de +50 à 0 pendant les `SPEED_BONUS_MINUTES` minutes après l'ouverture (60 par défaut).
+- Bonne réponse le jour J : **100 points**, plus un **bonus de rapidité** qui décroît de façon linéaire de +50 à 0 pendant les `SPEED_BONUS_MINUTES` minutes après l'ouverture (60 par défaut). L'admin peut couper ce bonus case par case (« sans bonus », ex. le week-end) : pas de bonus ni de rappel push ce jour-là.
 - Bonne réponse en rattrapage : **50 points**, sans bonus de rapidité.
 - Mauvaise réponse : 0 point.
 - En cas d'égalité, le joueur qui a répondu le plus vite en cumulé passe devant.

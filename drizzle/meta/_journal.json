@@ -64,6 +64,13 @@
       "when": 1794258757999,
       "tag": "0008_new_types",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795009290279,
+      "tag": "0009_no_bonus",
+      "breakpoints": true
     }
   ]
 }

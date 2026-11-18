@@ -13,6 +13,9 @@ export function points(score: number, sameDay: boolean, elapsedMs: number, s: Sc
 	return Math.round(score * (s.pointsCorrect + bonusAt(elapsedMs, s)));
 }
 
+/** Barème d'une case : sans bonus de rapidité si l'admin l'a coupé ce jour-là. */
+export const scoringOf = <T extends Scoring>(s: T, day: { noBonus: boolean }): T => (day.noBonus ? { ...s, bonusMax: 0 } : s);
+
 export function bonusAt(elapsedMs: number, s: Scoring): number {
 	return Math.round(s.bonusMax * Math.max(0, 1 - Math.max(0, elapsedMs) / (s.bonusMinutes * 60_000)));
 }

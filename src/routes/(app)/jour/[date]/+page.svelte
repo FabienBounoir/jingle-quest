@@ -36,7 +36,8 @@
 	let blurStage = $state(data.blurStage);
 	// svelte-ignore state_referenced_locally
 	const clock = serverClock(data.serverNow);
-	const bonusLeft = $derived(data.sameDay ? Math.max(0, data.bonusEndsAt - clock.now) : 0);
+	// Borné à la durée du bonus : en aperçu, la case « ouvre » plus tard et le bonus est encore entier.
+	const bonusLeft = $derived(data.sameDay ? Math.min(data.scoring.bonusMinutes * 60_000, Math.max(0, data.bonusEndsAt - clock.now)) : 0);
 	const bonusNow = $derived(Math.round(data.scoring.bonusMax * (bonusLeft / (data.scoring.bonusMinutes * 60_000))));
 	const blurFactor = $derived(staged ? BLUR_MULTIPLIERS[blurStage] : q.type === 'word' ? (WORD_POINTS[guesses.length] ?? 0) : 1);
 	const potential = $derived(Math.round(blurFactor * (data.sameDay ? data.scoring.pointsCorrect + bonusNow : data.scoring.pointsCatchup)));
@@ -59,7 +60,7 @@
 	</header>
 
 	{#if data.preview}
-		<p class="notice preview" role="status">Aperçu admin : la case n'est pas encore ouverte. Tu peux tester une réponse, elle ne sera pas enregistrée.</p>
+		<p class="notice preview" role="status">Aperçu admin : tu peux tester une réponse, elle ne sera pas enregistrée.</p>
 	{/if}
 
 	<section class="card main" aria-labelledby="q">

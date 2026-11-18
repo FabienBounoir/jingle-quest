@@ -1,12 +1,19 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { bonusAt, endOf, isSameDay } from '$lib/server/game';
-import { answeredCount, getDay, getDays, getQuestion, getStandings, guessWord, myAnswerText, reveal, revealStage, submitAnswer, unblur, userAnswers, wordGuesses } from '$lib/server/play';
+import { bonusAt, endOf, isSameDay, scoringOf } from '$lib/server/game';
+import { answeredCount, getDay, getDays, previewDay, getQuestion, getStandings, guessWord, myAnswerText, reveal, revealStage, submitAnswer, unblur, userAnswers, wordGuesses } from '$lib/server/play';
 import { STAGED_TYPES } from '$lib/server/db';
 import { getSettings } from '$lib/server/settings';
 
+/** /jour/apercu-12 : aperçu admin de la quête 12, rattachée à un jour ou non (cf. previewDay). */
+const dayFor = (param: string, isAdmin: boolean) => {
+	const m = /^apercu-(\d+)$/.exec(param);
+	if (m) return isAdmin ? previewDay(Number(m[1])) : Promise.resolve(null);
+	return getDay(param);
+};
+
 export const load: PageServerLoad = async ({ params, locals }) => {
-	const day = await getDay(params.date);
+	const day = await dayFor(params.date, locals.isAdmin);
 	if (!day?.questionId) error(404, 'Pas de quête ce jour-là.');
 	const now = new Date();
 	// Avant l'heure : les joueurs attendent, les admins voient un aperçu (réponse testée, jamais enregistrée).
@@ -17,7 +24,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const end = endOf(s);
 	const ended = now >= end;
 	const [q, mine, answered, allDays] = await Promise.all([getQuestion(day.questionId), userAnswers(locals.user!.id), answeredCount(day.questionId), getDays()]);
-	const a = mine.find((x) => x.questionId === day.questionId);
+	// En aperçu, on ignore une éventuelle vraie réponse de l'admin : il teste comme un nouveau joueur.
+	const a = preview ? undefined : mine.find((x) => x.questionId === day.questionId);
 	const sameDay = isSameDay(day.date, now, s.timezone);
 
 	return {
@@ -45,9 +53,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		preview,
 		sameDay,
 		answered,
-		scoring: { pointsCorrect: s.pointsCorrect, pointsCatchup: s.pointsCatchup, bonusMax: s.bonusMax, bonusMinutes: s.bonusMinutes },
-		bonusNow: sameDay ? bonusAt(now.getTime() - day.opensAt.getTime(), s) : 0,
-		bonusEndsAt: day.opensAt.getTime() + s.bonusMinutes * 60_000,
+		scoring: { pointsCorrect: s.pointsCorrect, pointsCatchup: s.pointsCatchup, bonusMax: scoringOf(s, day).bonusMax, bonusMinutes: s.bonusMinutes },
+		bonusNow: sameDay ? bonusAt(now.getTime() - day.opensAt.getTime(), scoringOf(s, day)) : 0,
+		bonusEndsAt: day.noBonus ? 0 : day.opensAt.getTime() + s.bonusMinutes * 60_000,
 		opensAt: day.opensAt.getTime(),
 		serverNow: now.getTime()
 	};
@@ -56,9 +64,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 export const actions: Actions = {
 	answer: async ({ request, params, locals }) => {
 		const fd = await request.formData();
-		const day = await getDay(params.date);
+		const day = await dayFor(params.date, locals.isAdmin);
 		const dryRun = locals.isAdmin && !!day && day.opensAt > new Date();
-		const res = await submitAnswer(locals.user!, params.date, fd, { dryRun });
+		const res = await submitAnswer(locals.user!, day, fd, { dryRun });
 		if (!res.ok) return fail(res.status, { error: res.error });
 		const me = dryRun ? undefined : (await getStandings()).find((x) => x.userId === locals.user!.id);
 		return { result: { score: res.score, correct: res.correct, points: res.points, dryRun: res.dryRun, rank: me?.rank ?? null } };
@@ -66,9 +74,9 @@ export const actions: Actions = {
 
 	guess: async ({ request, params, locals }) => {
 		const fd = await request.formData();
-		const day = await getDay(params.date);
+		const day = await dayFor(params.date, locals.isAdmin);
 		const dryRun = locals.isAdmin && !!day && day.opensAt > new Date();
-		const res = await guessWord(locals.user!, params.date, fd, { dryRun });
+		const res = await guessWord(locals.user!, day, fd, { dryRun });
 		if (!res.ok) return fail(res.status, { error: res.error });
 		const a = res.answer;
 		if (a && !a.ok) return fail(a.status, { error: a.error });
@@ -80,7 +88,7 @@ export const actions: Actions = {
 	},
 
 	unblur: async ({ params, locals }) => {
-		const res = await unblur(locals.user!.id, params.date);
+		const res = await unblur(locals.user!.id, await dayFor(params.date, locals.isAdmin));
 		if (!res.ok) return fail(res.status, { error: res.error });
 		return { stage: res.stage };
 	}

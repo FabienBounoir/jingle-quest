@@ -56,7 +56,7 @@ export function ensureLive(): Promise<void> {
 
 async function loadSchedule() {
 	const rows = await db
-		.select({ date: days.date, opensAt: days.opensAt, questionId: days.questionId, notifiedAt: days.notifiedAt, remindedAt: days.remindedAt })
+		.select({ date: days.date, opensAt: days.opensAt, questionId: days.questionId, notifiedAt: days.notifiedAt, remindedAt: days.remindedAt, noBonus: days.noBonus })
 		.from(days)
 		.where(eq(days.excluded, false))
 		.orderBy(asc(days.date));
@@ -65,7 +65,8 @@ async function loadSchedule() {
 		opensAt: r.opensAt.getTime(),
 		questionId: r.questionId,
 		notified: r.notifiedAt !== null,
-		reminded: r.remindedAt !== null
+		// Pas de bonus : pas de rappel « viens à l'ouverture ».
+		reminded: r.remindedAt !== null || r.noBonus
 	}));
 	const now = Date.now();
 	state.latestQuestion = state.schedule.filter((d) => d.opensAt <= now && d.questionId).at(-1)?.questionId ?? null;

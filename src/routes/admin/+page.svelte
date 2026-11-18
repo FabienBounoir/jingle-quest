@@ -35,21 +35,25 @@
 		<ul class="list-rows">
 			{#each data.days as d (d.date)}
 				<li class:excluded={d.excluded}>
-					<form method="POST" action="?/day" use:enhance={() => ({ update }) => update({ reset: false })} class="day row">
-						<input type="hidden" name="date" value={d.date} />
+					<div class="head">
 						<span class="date">{dayLabel(d.date)}</span>
-						<input type="time" name="time" value={d.time} aria-label="Heure d'ouverture du {dayLabel(d.date)}" required />
-						<label class="check"><input type="checkbox" name="excluded" checked={d.excluded} /> exclu</label>
-						<button class="btn secondary small" type="submit">OK</button>
-					</form>
+						{#if d.open}<span class="pill green">ouverte</span>{/if}
+						{#if d.noBonus}<span class="pill">sans bonus</span>{/if}
+					</div>
 					<div class="q">
 						{#if d.questionId}
-							<a href="/admin/questions/{d.questionId}">{d.text}</a>
+							<a href="/admin/questions/{d.questionId}" title={d.text}>{d.text}</a>
 						{:else if !d.excluded}
 							<a class="btn small" href="/admin/questions/new?day={d.date}">+ Créer la quête</a>
 						{/if}
-						{#if d.open}<span class="pill green">ouverte</span>{/if}
 					</div>
+					<form method="POST" action="?/day" use:enhance={() => ({ update }) => update({ reset: false })} class="day row">
+						<input type="hidden" name="date" value={d.date} />
+						<input type="time" name="time" value={d.time} aria-label="Heure d'ouverture du {dayLabel(d.date)}" required />
+						<label class="check"><input type="checkbox" name="excluded" checked={d.excluded} /> exclu</label>
+						<label class="check"><input type="checkbox" name="noBonus" checked={d.noBonus} /> sans bonus</label>
+						<button class="btn secondary small" type="submit">OK</button>
+					</form>
 				</li>
 			{/each}
 		</ul>
@@ -58,11 +62,19 @@
 
 <style>
 	.summary { margin: -8px 0 0; color: var(--white); }
-	.day { flex: 0 1 auto; gap: 10px; }
-	.date { min-width: 170px; font-family: var(--font-title); font-weight: 600; }
+	/* Grille : date + quête en haut, réglages en dessous ; tout sur une ligne en grand écran. */
+	.list-rows > li { display: grid; grid-template-columns: 1fr; gap: 6px; }
+	.head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+	.date { font-family: var(--font-title); font-weight: 600; }
 	.date::first-letter { text-transform: uppercase; }
+	.q { min-width: 0; }
+	.q a:not(.btn) { display: block; font-family: var(--font-title); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.day { gap: 4px 14px; flex-wrap: wrap; }
 	.day input[type='time'] { width: 112px; }
-	.q { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-	.q a:not(.btn) { font-family: var(--font-title); font-weight: 500; }
+	.day .check { min-height: 36px; gap: 6px; }
+	@media (min-width: 900px) {
+		.list-rows > li { grid-template-columns: 200px minmax(0, 1fr) auto; align-items: center; column-gap: 16px; }
+		.head { flex-direction: column; align-items: flex-start; gap: 2px; }
+	}
 	li.excluded { background: var(--grey); }
 </style>

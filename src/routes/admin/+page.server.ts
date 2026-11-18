@@ -9,7 +9,7 @@ import { localParts, zonedTime } from '$lib/server/tz';
 export const load: PageServerLoad = async () => {
 	const s = await getSettings();
 	const rows = await db
-		.select({ date: days.date, opensAt: days.opensAt, excluded: days.excluded, questionId: days.questionId, text: questions.text })
+		.select({ date: days.date, opensAt: days.opensAt, excluded: days.excluded, noBonus: days.noBonus, questionId: days.questionId, text: questions.text })
 		.from(days)
 		.leftJoin(questions, eq(questions.id, days.questionId))
 		.orderBy(asc(days.date));
@@ -21,6 +21,7 @@ export const load: PageServerLoad = async () => {
 			date: r.date,
 			time: localParts(r.opensAt, s.timezone).time,
 			excluded: r.excluded,
+			noBonus: r.noBonus,
 			questionId: r.questionId,
 			text: r.text,
 			open: r.opensAt.getTime() <= now
@@ -48,7 +49,7 @@ export const actions: Actions = {
 			const rearm = opensAt.getTime() > Date.now() ? { notifiedAt: null, remindedAt: null } : {};
 			const done = await db
 				.update(days)
-				.set({ opensAt, excluded: fd.get('excluded') === 'on', ...rearm })
+				.set({ opensAt, excluded: fd.get('excluded') === 'on', noBonus: fd.get('noBonus') === 'on', ...rearm })
 				.where(eq(days.date, date))
 				.returning({ date: days.date });
 			if (done.length === 0) throw new BadInput('Ce jour n’existe plus : regénère le calendrier.');
