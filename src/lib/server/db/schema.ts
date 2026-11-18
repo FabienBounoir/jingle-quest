@@ -118,6 +118,8 @@ export const days = pgTable('days', {
 	date: date('date').primaryKey(),
 	opensAt: tstz('opens_at').notNull(),
 	excluded: boolean('excluded').notNull().default(false),
+	/** Pas de bonus de rapidité ce jour-là (ex. week-end : inutile de se connecter à l'ouverture). */
+	noBonus: boolean('no_bonus').notNull().default(false),
 	questionId: integer('question_id')
 		.unique()
 		.references(() => questions.id, { onDelete: 'set null' }),

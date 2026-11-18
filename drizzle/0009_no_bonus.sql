@@ -1,0 +1,1 @@
+ALTER TABLE "days" ADD COLUMN "no_bonus" boolean DEFAULT false NOT NULL;

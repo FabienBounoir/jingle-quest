@@ -1,5 +1,5 @@
 import type { PageServerLoad } from './$types';
-import { bonusAt, cellState, endOf } from '$lib/server/game';
+import { bonusAt, cellState, endOf, scoringOf } from '$lib/server/game';
 import { answeredCount, getDays, getStandings, playerCount, userAnswers } from '$lib/server/play';
 import { getSettings } from '$lib/server/settings';
 import { localParts } from '$lib/server/tz';
@@ -27,7 +27,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			points: a?.points ?? 0,
 			next,
 			opensAt: d.opensAt.getTime(),
-			questionId: d.questionId
+			questionId: d.questionId,
+			noBonus: d.noBonus
 		};
 	});
 
@@ -42,14 +43,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 				points: t.points,
 				answered: await answeredCount(t.questionId!),
 				bonusNow: t.state === 'today' ? bonusAt(now.getTime() - t.opensAt, s) : 0,
-				bonusEndsAt: t.opensAt + s.bonusMinutes * 60_000
+				bonusMax: scoringOf(s, t).bonusMax,
+				bonusEndsAt: t.noBonus ? 0 : t.opensAt + s.bonusMinutes * 60_000
 			}
 		: null;
 	const next = cells.find((c) => c.next);
 
 	const me = standings.find((x) => x.userId === locals.user!.id);
 	return {
-		cells: cells.map(({ opensAt: _o, questionId: _q, ...c }) => c),
+		cells: cells.map(({ opensAt: _o, questionId: _q, noBonus: _n, ...c }) => c),
 		today,
 		next: next ? { date: next.date, opensAt: next.opensAt } : null,
 		ended: now >= end,

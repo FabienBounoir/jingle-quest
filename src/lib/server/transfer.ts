@@ -43,7 +43,7 @@ export type ExportFile = {
 		day: string | null;
 		image: Image | null;
 	}[];
-	days: { date: string; time: string; excluded: boolean }[];
+	days: { date: string; time: string; excluded: boolean; noBonus?: boolean }[];
 };
 
 const img = (buf: Buffer | null, mime: string | null): Image | null => (buf && mime ? { mime, base64: buf.toString('base64') } : null);
@@ -87,7 +87,7 @@ export async function exportData(): Promise<ExportFile> {
 			day: dayOf.get(q.id) ?? null,
 			image: img(q.image, q.imageMime)
 		})),
-		days: ds.map((d) => ({ date: d.date, time: localParts(d.opensAt, s.timezone).time, excluded: d.excluded }))
+		days: ds.map((d) => ({ date: d.date, time: localParts(d.opensAt, s.timezone).time, excluded: d.excluded, noBonus: d.noBonus }))
 	};
 }
 
@@ -182,7 +182,7 @@ export function parseExport(raw: unknown) {
 	}
 	const dates = new Set<string>();
 	for (const d of f.days) {
-		if (!isDate(d?.date) || !isTime(d.time) || typeof d.excluded !== 'boolean') throw new ImportError('Case du calendrier invalide.');
+		if (!isDate(d?.date) || !isTime(d.time) || typeof d.excluded !== 'boolean' || (d.noBonus !== undefined && typeof d.noBonus !== 'boolean')) throw new ImportError('Case du calendrier invalide.');
 		dates.add(d.date);
 	}
 	const usedDays = new Set<string>();
@@ -293,6 +293,7 @@ export async function importData(raw: unknown): Promise<{ lists: number; questio
 					date: d.date,
 					opensAt: zonedTime(d.date, d.time, data.settings.timezone),
 					excluded: d.excluded,
+					noBonus: d.noBonus ?? false,
 					questionId: questionOfDay.get(d.date) ?? null
 				}))
 			);

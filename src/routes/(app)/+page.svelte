@@ -19,7 +19,7 @@
 	// svelte-ignore state_referenced_locally
 	const clock = serverClock(data.serverNow);
 	const bonusLeft = $derived(data.today ? Math.max(0, data.today.bonusEndsAt - clock.now) : 0);
-	const bonusNow = $derived(Math.round(data.scoring.bonusMax * (bonusLeft / (data.scoring.bonusMinutes * 60_000))));
+	const bonusNow = $derived(Math.round((data.today?.bonusMax ?? 0) * (bonusLeft / (data.scoring.bonusMinutes * 60_000))));
 	const nextIn = $derived(data.next ? countdown(data.next.opensAt - clock.now) : null);
 </script>
 
@@ -39,7 +39,7 @@
 				{/if}
 				<div class="row">
 					<a class="btn big" href="/jour/{data.today.date}">OUVRIR LA CASE</a>
-					<span class="hand">{data.scoring.pointsCorrect} pts + jusqu'à {data.scoring.bonusMax} de bonus !</span>
+					<span class="hand">{data.scoring.pointsCorrect} pts{data.today.bonusMax ? ` + jusqu'à ${data.today.bonusMax} de bonus` : ''} !</span>
 				</div>
 			{:else if data.today}
 				<p class="hand kicker">quête du jour : c'est fait !</p>

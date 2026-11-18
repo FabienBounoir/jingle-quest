@@ -274,9 +274,9 @@
 
 		<div class="actions row">
 			<button class="btn big" type="submit" disabled={!canSave}>Enregistrer</button>
-			{#if q?.day}
-				<!-- Avant l'ouverture, la page joueur passe en aperçu pour un admin : réponse testée, jamais enregistrée. -->
-				<a class="btn secondary" href="/jour/{q.day}">Tester en aperçu</a>
+			{#if q}
+				<!-- Aperçu de la page joueur, rattachée à un jour ou non : réponse testée, jamais enregistrée. -->
+				<a class="btn secondary" href="/jour/apercu-{q.id}">Tester en aperçu</a>
 			{/if}
 		</div>
 	</form>
