@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { connect, type View } from '$lib/server/live';
 
-const VIEWS = new Set<View>(['calendar', 'question', 'waiting', 'board']);
+const VIEWS = new Set<View>(['calendar', 'question', 'waiting', 'board', 'tv']);
 // Au-delà, le client ne lit plus (onglet gelé, réseau coupé) : on coupe plutôt que d'empiler en mémoire.
 const MAX_BUFFERED = 64;
 
@@ -9,7 +9,8 @@ const MAX_BUFFERED = 64;
 // garantit déjà une session (401 sinon).
 export const GET: RequestHandler = async ({ locals, url, request }) => {
 	const raw = url.searchParams.get('view') as View;
-	const view = VIEWS.has(raw) ? raw : 'calendar';
+	// Vue écran géant réservée aux admins (comme sa page).
+	const view = VIEWS.has(raw) && (raw !== 'tv' || locals.isAdmin) ? raw : 'calendar';
 	const enc = new TextEncoder();
 	let disconnect = () => {};
 

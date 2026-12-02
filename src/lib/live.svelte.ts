@@ -4,7 +4,7 @@ import { version } from '$app/environment';
 // pages lisent l'état. Côté serveur ce module n'est jamais modifié (EventSource n'existe qu'au
 // navigateur), donc aucun état ne fuit d'un utilisateur à l'autre pendant le rendu SSR.
 
-export type View = 'calendar' | 'question' | 'waiting' | 'board';
+export type View = 'calendar' | 'question' | 'waiting' | 'board' | 'tv';
 export type TopEntry = { userId: string; rank: number; name: string; points: number; ok: number; answered: number; delta: number | null };
 export type Me = { rank: number; points: number; ok: number; answered: number } | null;
 
@@ -44,6 +44,8 @@ export function connectLive(view: View): () => void {
 	on('schedule', () => live.scheduleSeq++);
 	on<typeof live.announce>('announce', (d) => (live.announce = d));
 	on<typeof live.waiters>('waiters', (d) => (live.waiters = d));
+	// Écran géant : un événement par réponse, sans passer par un $state (plusieurs dans la même frame ne doivent pas se fondre).
+	on<{ name: string }>('answer', (d) => dispatchEvent(new CustomEvent('jq-answer', { detail: d.name })));
 	on<string>('version', (v) => {
 		// Nouvelle mise en prod : on recharge pour prendre le nouveau code. Une seule fois par version, au
 		// cas où l'ancien pod répondrait encore pendant le déploiement (pas de boucle de rechargements).
