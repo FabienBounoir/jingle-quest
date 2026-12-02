@@ -8,11 +8,11 @@ import { rankBoard, type BoardEntry, type Ranked } from './game';
 import { sendToAll } from './push';
 import { getSettings } from './settings';
 
-export type View = 'calendar' | 'question' | 'waiting' | 'board';
+export type View = 'calendar' | 'question' | 'waiting' | 'board' | 'tv';
 type Client = { userId: string; name: string; view: View; send: (chunk: string) => boolean };
 
 /** Nombre d'entrées du classement envoyées selon la page (0 = seulement « moi »). */
-const TOP: Record<View, number> = { calendar: 5, board: 50, question: 0, waiting: 0 };
+const TOP: Record<View, number> = { calendar: 5, board: 50, question: 0, waiting: 0, tv: 10 };
 const HEARTBEAT_MS = 25_000; // sous le timeout de la Route OpenShift (SPECS §5.3)
 const OPEN_BROADCAST_WINDOW_MS = 5 * 60_000; // au démarrage, une case ouverte il y a plus longtemps ne « s'ouvre » plus
 // ponytail: rappel push fixe à 5 min avant l'ouverture ; à passer dans les réglages admin si on veut le faire varier.
@@ -28,7 +28,8 @@ const state = {
 	latestQuestion: null as number | null, // dernière case ouverte qui a une quête
 	ranked: [] as Ranked[],
 	schedule: [] as Schedule,
-	dirtyBoard: true,
+	dirtyBoard: true, // classement à diffuser au prochain tick
+	staleRanked: true, // cache `ranked` à recalculer (distinct : une page qui lit le classement ne doit pas annuler la diffusion)
 	dirtyAnswered: false,
 	lastPresence: '',
 	lastWaiters: '',
@@ -94,7 +95,7 @@ async function loadBoard() {
 		.from(answers)
 		.groupBy(answers.questionId);
 	state.answered = new Map(counts.map((c) => [c.q, c.n]));
-	state.dirtyBoard = true;
+	state.dirtyBoard = state.staleRanked = true;
 }
 
 /** Recharge tout depuis la base (après une remise à zéro des réponses ou un import). */
@@ -134,9 +135,9 @@ export const getAnnouncement = () => state.announcement?.text ?? '';
 // ---------- Lecture (pages SSR) ----------
 
 function ranking(): Ranked[] {
-	if (state.dirtyBoard) {
+	if (state.staleRanked) {
 		state.ranked = rankBoard([...state.board.values()]);
-		state.dirtyBoard = false;
+		state.staleRanked = false;
 	}
 	return state.ranked;
 }
@@ -155,6 +156,7 @@ export function presence() {
 	const online = new Set<string>();
 	const waiting = new Set<string>();
 	for (const c of state.clients) {
+		if (c.view === 'tv') continue; // l'écran géant n'est pas un joueur
 		online.add(c.userId);
 		if (c.view === 'waiting') waiting.add(c.userId);
 	}
@@ -184,8 +186,11 @@ export function onAnswer(a: { userId: string; name: string; questionId: number; 
 	}
 	state.board.set(a.userId, e);
 	state.answered.set(a.questionId, (state.answered.get(a.questionId) ?? 0) + 1);
-	state.dirtyBoard = true;
+	state.dirtyBoard = state.staleRanked = true;
 	state.dirtyAnswered = true;
+	// Écran géant : « Nina vient de répondre ! ». Le prénom seulement, jamais si c'est juste.
+	const msg = sse('answer', { name: a.name.split(/\s+/)[0] });
+	broadcast((c) => (c.view === 'tv' ? msg : null));
 }
 
 // ---------- Connexions SSE ----------
@@ -286,7 +291,7 @@ async function openDueDays(now: number) {
 				e.latestPoints = 0;
 				e.latestAnswered = false;
 			}
-			state.dirtyBoard = true;
+			state.dirtyBoard = state.staleRanked = true;
 		}
 		state.dirtyAnswered = true;
 		broadcast(() => sse('opening', { date: d.date })); // pas « open » : c'est déjà l'événement natif d'EventSource
@@ -299,6 +304,7 @@ async function tick() {
 	await openDueDays(now);
 
 	if (state.dirtyBoard) {
+		state.dirtyBoard = false;
 		const ranked = ranking();
 		const tops = topsFor(ranked);
 		broadcast((c) => leaderboardFor(c, ranked, tops));

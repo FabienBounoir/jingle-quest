@@ -8,9 +8,52 @@
 	import { connectLive, live } from '$lib/live.svelte';
 	let { data } = $props();
 
-	// Vue « board » : top 50 en direct, comme la page Classement.
-	// ponytail: la télé compte comme un joueur « en ligne » dans la présence ; à exclure si ça gêne.
-	$effect(() => connectLive('board'));
+	// Vue « tv » : top 10 en direct, réponses une par une ; la télé ne compte pas dans la présence.
+	$effect(() => connectLive('tv'));
+
+	// « Nina vient de répondre ! » : 10 bulles au plus à l'écran, chacune 4 s.
+	const BUBBLES = 10;
+	let bubbles = $state<{ key: number; name: string }[]>([]);
+	let more = $state(0); // réponses qui n'ont pas eu de bulle (rafale à l'ouverture)
+	$effect(() => {
+		const on = (e: Event) => {
+			if (bubbles.length >= BUBBLES) {
+				more++;
+				setTimeout(() => (more = Math.max(0, more - 1)), 4000);
+				return;
+			}
+			const b = { key: Math.random(), name: (e as CustomEvent<string>).detail };
+			bubbles = [...bubbles, b];
+			// Par clé : la bulle dans le tableau est un proxy $state, jamais === à l'objet d'origine.
+			setTimeout(() => (bubbles = bubbles.filter((x) => x.key !== b.key)), 4000);
+		};
+		addEventListener('jq-answer', on);
+		return () => removeEventListener('jq-answer', on);
+	});
+
+	// ▲ qui clignote quelques secondes quand quelqu'un gagne des places.
+	let gains = $state<Record<string, number>>({});
+	let prevRanks: Map<string, number> | null = null;
+	$effect(() => {
+		const list = live.top;
+		if (!list) return;
+		const ranks = new Map(list.map((r) => [r.userId, r.rank]));
+		if (prevRanks) {
+			for (const [id, rank] of ranks) {
+				const before = prevRanks.get(id);
+				const up = before === undefined ? 0 : before - rank; // entrée dans le top : pas de flèche (on ne sait pas d'où)
+				if (up <= 0) continue;
+				gains = { ...gains, [id]: up };
+				setTimeout(() => {
+					if (gains[id] === up) {
+						const { [id]: _, ...rest } = gains;
+						gains = rest;
+					}
+				}, 5000);
+			}
+		}
+		prevRanks = ranks;
+	});
 	// Ouverture d'une case ou calendrier modifié : on recharge question du jour et compte à rebours.
 	let seen = '';
 	$effect(() => {
@@ -56,6 +99,11 @@
 <svelte:head><title>Écran géant · {data.eventName}</title></svelte:head>
 
 {#if final !== null}<Countdown321 value={final} />{/if}
+
+<div class="bubbles" aria-live="polite">
+	{#each bubbles as b (b.key)}<p class="bubble hand">{b.name} vient de répondre !</p>{/each}
+	{#if more > 0}<p class="bubble hand more">et {more} autre{more > 1 ? 's' : ''}…</p>{/if}
+</div>
 
 <main class="tv">
 	<header>
@@ -104,7 +152,7 @@
 						{#if podium[i]}
 							<div class="step s{i + 1}">
 								<Avatar class="av" style="background: {COLORS[i]}" userId={podium[i].userId} name={podium[i].name} />
-								<span class="who">{short(podium[i].name)}</span>
+								<span class="who">{short(podium[i].name)}{#if gains[podium[i].userId]}<span class="up"> ▲{gains[podium[i].userId]}</span>{/if}</span>
 								<span class="block"><span>{i + 1}</span><small>{podium[i].points} pts</small></span>
 							</div>
 						{/if}
@@ -117,7 +165,7 @@
 								<span class="rk">{r.rank}</span>
 								<Avatar class="mini" userId={r.userId} name={r.name} />
 								<span class="nm">{r.name}</span>
-								{#if r.delta}<span class="delta {r.delta > 0 ? 'up' : 'down'}">{r.delta > 0 ? '▲' : '▼'}{Math.abs(r.delta)}</span>{/if}
+								{#if gains[r.userId]}<span class="gain">▲{gains[r.userId]}</span>{:else if r.delta}<span class="delta {r.delta > 0 ? 'up' : 'down'}">{r.delta > 0 ? '▲' : '▼'}{Math.abs(r.delta)}</span>{/if}
 								<span class="pts">{r.points}</span>
 							</li>
 						{/each}
@@ -184,4 +232,12 @@
 		.block { font-size: 40px; }
 		.list li { flex: none; max-height: none; padding: 8px 12px; }
 	}
+	.bubbles { position: fixed; z-index: 20; left: 2.5vw; bottom: 2vw; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 0.6vh; pointer-events: none; }
+	.bubble { margin: 0; padding: 0.4vh 1.2vw; border: 3px solid var(--ink); border-radius: 999px; background: var(--gold); box-shadow: 0 4px 0 var(--ink); font-size: clamp(16px, 1.5vw, 32px); white-space: nowrap; animation: arrive 4s ease-in-out forwards; }
+	.bubble.more { background: var(--paper); animation: none; }
+	@keyframes arrive { 0% { opacity: 0; transform: translateX(-20px) rotate(-2deg); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(8px); } }
+	.gain, .up { color: var(--green-dark); font: 700 clamp(16px, 1.4vw, 30px) var(--font-title); animation: flash 0.5s steps(2, jump-none) 10; }
+	.gain { padding: 0 0.5vw; border: 2.5px solid var(--ink); border-radius: 8px; background: var(--green); color: var(--ink); }
+	@keyframes flash { 50% { opacity: 0.2; } }
+	@media (prefers-reduced-motion: reduce) { .gain, .up, .bubble { animation: none; } }
 </style>
