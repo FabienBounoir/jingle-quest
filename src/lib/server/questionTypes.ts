@@ -278,7 +278,8 @@ const fmtNumber = (n: number, unit: string) => `${n.toLocaleString('fr-FR')}${un
 
 /** La réponse d'un joueur, en texte (zone, viser juste : null, elle se dessine sur l'image). */
 export function answerText(type: TypedQuestion, config: unknown, value: unknown): string | null {
-	const v = value as { choice?: number; value?: number; order?: number[]; pairs?: number[]; guesses?: string[] };
+	// Réponse sans valeur (données importées ou anciennes) : « ? » plutôt qu'une page en erreur.
+	const v = (value ?? {}) as { choice?: number; value?: number; order?: number[]; pairs?: number[]; guesses?: string[] };
 	if (type === 'choice') return (config as ChoiceConfig).options[v.choice ?? -1] ?? '?';
 	if (type === 'number') return fmtNumber(v.value ?? 0, (config as NumberConfig).unit);
 	if (type === 'order') return (v.order ?? []).map((i) => (config as OrderConfig).items[i]).join(' → ');

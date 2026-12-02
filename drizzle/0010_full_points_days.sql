@@ -1,0 +1,1 @@
+ALTER TABLE "days" ADD COLUMN "full_points_days" integer DEFAULT 0 NOT NULL;

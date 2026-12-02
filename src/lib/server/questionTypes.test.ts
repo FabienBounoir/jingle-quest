@@ -157,3 +157,11 @@ describe('Mot mystère', () => {
 		expect(solutionText('word', q.config, q.solution)).toBe('ATLAS');
 	});
 });
+
+describe('answerText sans valeur enregistrée', () => {
+	it('affiche « ? » au lieu de planter', () => {
+		expect(answerText('choice', { options: ['A', 'B'] }, null)).toBe('?');
+		expect(answerText('order', { items: ['a'] }, null)).toBe('');
+		expect(answerText('number', { unit: 'kg' }, undefined)).toBe('0 kg');
+	});
+});

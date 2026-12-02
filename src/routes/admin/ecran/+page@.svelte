@@ -1,0 +1,187 @@
+<script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { invalidateAll } from '$app/navigation';
+	import Avatar from '$lib/components/Avatar.svelte';
+	import Countdown321 from '$lib/components/Countdown321.svelte';
+	import { countdown, serverClock } from '$lib/clock.svelte';
+	import { dayLabel } from '$lib/dates';
+	import { connectLive, live } from '$lib/live.svelte';
+	let { data } = $props();
+
+	// Vue « board » : top 50 en direct, comme la page Classement.
+	// ponytail: la télé compte comme un joueur « en ligne » dans la présence ; à exclure si ça gêne.
+	$effect(() => connectLive('board'));
+	// Ouverture d'une case ou calendrier modifié : on recharge question du jour et compte à rebours.
+	let seen = '';
+	$effect(() => {
+		const key = `${live.opened.seq}/${live.scheduleSeq}`;
+		if (seen && key !== seen) invalidateAll();
+		seen = key;
+	});
+
+	// svelte-ignore state_referenced_locally
+	const clock = serverClock(data.serverNow);
+	const left = $derived(data.next ? data.next.opensAt - clock.now : 0);
+	const t = $derived(countdown(left));
+	const final = $derived(data.next && left > 0 && left <= 3000 ? Math.ceil(left / 1000) : null);
+	// Filet de sécurité si l'ouverture n'arrive pas par le flux (reconnexion à ce moment-là).
+	let reloadedFor = 0;
+	$effect(() => {
+		if (data.next && left <= -2000 && reloadedFor !== data.next.opensAt) {
+			reloadedFor = data.next.opensAt;
+			invalidateAll();
+		}
+	});
+
+	const top = $derived((live.top ?? data.top).slice(0, 10));
+	const podium = $derived(top.slice(0, 3));
+	const rest = $derived(top.slice(3));
+	const answered = $derived(data.today && live.answered?.questionId === data.today.questionId ? live.answered.count : (data.today?.answered ?? 0));
+	const players = $derived(Math.max(data.players, live.ranked));
+	const short = (n: string) => {
+		const [first, ...others] = n.split(/\s+/);
+		return others.length ? `${first} ${others.at(-1)![0]}.` : first;
+	};
+	const ORDER = [1, 0, 2]; // 2e, 1er, 3e
+	const COLORS = ['#1F8A55', '#C62F3B', '#2D4B9A'];
+
+	let full = $state(false);
+	$effect(() => {
+		const on = () => (full = !!document.fullscreenElement);
+		document.addEventListener('fullscreenchange', on);
+		return () => document.removeEventListener('fullscreenchange', on);
+	});
+</script>
+
+<svelte:head><title>Écran géant · {data.eventName}</title></svelte:head>
+
+{#if final !== null}<Countdown321 value={final} />{/if}
+
+<main class="tv">
+	<header>
+		<div class="brand">
+			{#if data.hasLogo}<img src="/img/logo" alt="" class="logo" />{/if}
+			<h1 class="title-on-bg">{data.eventName}</h1>
+		</div>
+		<div class="live hand" class:off={!live.connected}>
+			<span class="dot"></span>{live.connected ? 'en direct' : 'reconnexion…'}
+		</div>
+		{#if !full}
+			<button class="btn secondary small" onclick={() => document.documentElement.requestFullscreen?.()}>Plein écran</button>
+		{/if}
+	</header>
+
+	<div class="grid">
+		<section class="card stack question">
+			{#if data.today}
+				<p class="hand kicker">quête n°{data.today.number} · {dayLabel(data.today.date)}</p>
+				<h2>{data.today.text}</h2>
+				{#if data.today.image}<img class="qimg" src="/img/q/{data.today.image}" alt="" />{/if}
+				<p class="count"><strong>{answered}</strong> réponse{answered > 1 ? 's' : ''} sur {players} joueur{players > 1 ? 's' : ''}</p>
+			{:else}
+				<h2>Le calendrier n'a pas encore commencé</h2>
+			{/if}
+
+			<div class="next">
+				{#if data.next}
+					<p class="hand">prochain cadeau {dayLabel(data.next.date)} à {data.next.time.replace(':', 'h')}</p>
+					<p class="clock" aria-live="off">
+						{#if t.d > 0}<span>{t.d}<small>j</small></span>{/if}
+						<span>{t.h}<small>h</small></span><span>{t.m}<small>min</small></span><span>{t.s}<small>s</small></span>
+					</p>
+				{:else}
+					<p class="hand">{data.ended ? 'l’aventure est terminée, merci à tous !' : 'dernière case ouverte : à vous de jouer !'}</p>
+				{/if}
+			</div>
+		</section>
+
+		<section class="board">
+			{#if top.length === 0}
+				<div class="card"><p class="hand">personne n'a encore répondu… à vous de jouer !</p></div>
+			{:else}
+				<div class="podium">
+					{#each ORDER as i (i)}
+						{#if podium[i]}
+							<div class="step s{i + 1}">
+								<Avatar class="av" style="background: {COLORS[i]}" userId={podium[i].userId} name={podium[i].name} />
+								<span class="who">{short(podium[i].name)}</span>
+								<span class="block"><span>{i + 1}</span><small>{podium[i].points} pts</small></span>
+							</div>
+						{/if}
+					{/each}
+				</div>
+				{#if rest.length}
+					<ol class="card list">
+						{#each rest as r (r.userId)}
+							<li animate:flip={{ duration: 500 }}>
+								<span class="rk">{r.rank}</span>
+								<Avatar class="mini" userId={r.userId} name={r.name} />
+								<span class="nm">{r.name}</span>
+								{#if r.delta}<span class="delta {r.delta > 0 ? 'up' : 'down'}">{r.delta > 0 ? '▲' : '▼'}{Math.abs(r.delta)}</span>{/if}
+								<span class="pts">{r.points}</span>
+							</li>
+						{/each}
+					</ol>
+				{/if}
+			{/if}
+		</section>
+	</div>
+</main>
+
+<style>
+	/* Pensé pour une télé 16:9 vue de loin : tout en vw, rien ne défile. */
+	.tv { height: 100vh; height: 100dvh; box-sizing: border-box; padding: 2vw 2.5vw; display: flex; flex-direction: column; gap: 1.6vw; overflow: hidden; }
+	header { display: flex; align-items: center; gap: 1.5vw; }
+	.brand { display: flex; align-items: center; gap: 1vw; flex: 1; min-width: 0; }
+	.logo { height: 4vw; min-height: 40px; }
+	h1 { font-size: clamp(28px, 3.4vw, 64px); }
+	.live { display: inline-flex; align-items: center; gap: 8px; color: var(--white); font-size: clamp(16px, 1.4vw, 28px); }
+	.dot { width: 14px; height: 14px; border-radius: 50%; background: #3fdc7a; border: 2.5px solid var(--ink); animation: pulse 1.4s ease-in-out infinite; }
+	.live.off .dot { background: var(--grey); animation: none; }
+	@keyframes pulse { 50% { transform: scale(1.35); } }
+	.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.1fr; gap: 2vw; }
+	.question { min-height: 0; padding: 2vw; justify-content: flex-start; gap: 1.2vw; }
+	.kicker { margin: 0; font-size: clamp(18px, 1.6vw, 32px); }
+	.question h2 { font-size: clamp(26px, 2.8vw, 56px); line-height: 1.15; }
+	.qimg { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; border: 4px solid var(--ink); border-radius: 18px; background: var(--white); }
+	.count { margin: 0; font-size: clamp(18px, 1.5vw, 30px); }
+	.count strong { font: 700 clamp(28px, 2.6vw, 52px) var(--font-title); }
+	.next {
+		margin-top: auto; border-top: 3px dashed var(--ink); padding-top: 1vw; }
+	.next p { margin: 0; font-size: clamp(18px, 1.6vw, 32px); }
+	.next p::first-letter { text-transform: uppercase; }
+	.clock { display: flex; gap: 1.2vw; font: 700 clamp(40px, 5vw, 110px)/1 var(--font-title) !important; font-variant-numeric: tabular-nums; margin-top: 0.5vw !important; }
+	.clock small { font-size: 0.35em; margin-left: 0.1em; }
+	.board { min-height: 0; display: flex; flex-direction: column; gap: 1.4vw; }
+	.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2vw; align-items: end; }
+	.step { display: flex; flex-direction: column; align-items: center; gap: 0.6vw; min-width: 0; }
+	.step :global(.av) { width: 5.5vw; height: 5.5vw; min-width: 54px; min-height: 54px; border: 4px solid var(--ink); border-radius: 50%; color: var(--white); display: flex; align-items: center; justify-content: center; font: 700 1.8vw var(--font-title); }
+	.s1 :global(.av) { width: 7vw; height: 7vw; }
+	.who { max-width: 100%; padding: 0.2vw 0.8vw; border: 3px solid var(--ink); border-radius: 10px; background: var(--white); font: 600 clamp(16px, 1.4vw, 30px) var(--font-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.block { width: 100%; border: 4px solid var(--ink); border-radius: 20px 20px 8px 8px; box-shadow: 6px 6px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 4vw/1 var(--font-title); }
+	.block small { font-size: 0.32em; margin-top: 0.3vw; }
+	.s1 .block { height: 13vw; background: var(--gold); }
+	.s2 .block { height: 9.5vw; background: #e7e2da; }
+	.s3 .block { height: 7vw; background: #f2b48a; }
+	.list { list-style: none; margin: 0; padding: 1vw; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 0.6vw; border-radius: 24px; }
+	.list li { display: flex; align-items: center; gap: 1vw; padding: 0.4vw 1vw; border: 3px solid var(--ink); border-radius: 14px; background: var(--white); 
+		flex: 1 1 0;
+		min-height: 0;
+		max-height: 5vw;
+	}
+	.rk { width: 2.4vw; height: 2.4vw; min-width: 26px; min-height: 26px; flex: none; border: 3px solid var(--ink); border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 clamp(14px, 1.1vw, 24px) var(--font-title); }
+	.list :global(.mini) { width: 2.4vw; height: 2.4vw; min-width: 26px; min-height: 26px; flex: none; border: 3px solid var(--ink); border-radius: 50%; background: var(--green-dark); color: var(--white); display: flex; align-items: center; justify-content: center; font: 600 clamp(12px, 0.9vw, 20px) var(--font-title); }
+	.nm { flex: 1; min-width: 0; font: 600 clamp(16px, 1.3vw, 28px) var(--font-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.delta { padding: 0 0.5vw; border: 2.5px solid var(--ink); border-radius: 8px; font-size: clamp(12px, 0.9vw, 20px); }
+	.delta.up { background: var(--green); }
+	.delta.down { background: #ffb3a8; }
+	.pts { font: 700 clamp(18px, 1.6vw, 34px) var(--font-title); font-variant-numeric: tabular-nums; }
+	/* Écran étroit (aperçu sur un téléphone) : on empile et on laisse défiler. */
+	@media (max-width: 800px) {
+		.tv { height: auto; overflow: visible; padding: 16px; gap: 16px; }
+		.grid { grid-template-columns: 1fr; gap: 16px; }
+		.s1 .block { height: 110px; } .s2 .block { height: 80px; } .s3 .block { height: 60px; }
+		.block { font-size: 40px; }
+		.list li { flex: none; max-height: none; padding: 8px 12px; }
+	}
+</style>

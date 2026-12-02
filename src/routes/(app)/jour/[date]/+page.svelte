@@ -40,7 +40,7 @@
 	const bonusLeft = $derived(data.sameDay ? Math.min(data.scoring.bonusMinutes * 60_000, Math.max(0, data.bonusEndsAt - clock.now)) : 0);
 	const bonusNow = $derived(Math.round(data.scoring.bonusMax * (bonusLeft / (data.scoring.bonusMinutes * 60_000))));
 	const blurFactor = $derived(staged ? BLUR_MULTIPLIERS[blurStage] : q.type === 'word' ? (WORD_POINTS[guesses.length] ?? 0) : 1);
-	const potential = $derived(Math.round(blurFactor * (data.sameDay ? data.scoring.pointsCorrect + bonusNow : data.scoring.pointsCatchup)));
+	const potential = $derived(Math.round(blurFactor * (data.fullPoints ? data.scoring.pointsCorrect + bonusNow : data.scoring.pointsCatchup)));
 	const dry = $derived(form && 'result' in form && form.result?.dryRun ? form.result : null);
 	const rank = $derived(form && 'result' in form ? form.result?.rank : null);
 	const error = $derived(form && 'error' in form ? form.error : null);
@@ -118,7 +118,7 @@
 					Aperçu : {dry.correct ? 'mot trouvé' : 'mot pas trouvé'}{dry.points ? `, il rapporterait ${dry.points} pts` : ''}. Rien n'est enregistré.
 				</p>
 			{:else}
-				<p class="muted">si tu trouves à cet essai : <strong>{potential} pts</strong>{data.sameDay ? '' : ' (rattrapage)'}</p>
+				<p class="muted">si tu trouves à cet essai : <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</p>
 			{/if}
 		{:else}
 			<form
@@ -159,7 +159,7 @@
 
 				<div class="submit">
 					<div class="gain">
-						<span>{q.type === 'number' || q.type === 'order' || q.type === 'match' || q.type === 'pin' ? 'jusqu’à' : 'si c’est juste :'} <strong>{potential} pts</strong>{data.sameDay ? '' : ' (rattrapage)'}</span>
+						<span>{q.type === 'number' || q.type === 'order' || q.type === 'match' || q.type === 'pin' ? 'jusqu’à' : 'si c’est juste :'} <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</span>
 						{#if bonusLeft > 0}
 							<div class="bar"><div style:width="{(bonusLeft / (data.scoring.bonusMinutes * 60_000)) * 100}%"></div></div>
 						{/if}
