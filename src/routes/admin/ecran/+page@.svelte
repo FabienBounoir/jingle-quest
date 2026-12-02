@@ -155,27 +155,27 @@
 	.board { min-height: 0; display: flex; flex-direction: column; gap: 1.4vw; }
 	.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2vw; align-items: end; }
 	.step { display: flex; flex-direction: column; align-items: center; gap: 0.6vw; min-width: 0; }
-	.step :global(.av) { width: 5.5vw; height: 5.5vw; min-width: 54px; min-height: 54px; border: 4px solid var(--ink); border-radius: 50%; color: var(--white); display: flex; align-items: center; justify-content: center; font: 700 1.8vw var(--font-title); }
-	.s1 :global(.av) { width: 7vw; height: 7vw; }
+	.step :global(.av) { width: 9vh; height: 9vh; min-width: 54px; min-height: 54px; border: 4px solid var(--ink); border-radius: 50%; color: var(--white); display: flex; align-items: center; justify-content: center; font: 700 1.8vw var(--font-title); }
+	.s1 :global(.av) { width: 11vh; height: 11vh; }
 	.who { max-width: 100%; padding: 0.2vw 0.8vw; border: 3px solid var(--ink); border-radius: 10px; background: var(--white); font: 600 clamp(16px, 1.4vw, 30px) var(--font-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.block { width: 100%; border: 4px solid var(--ink); border-radius: 20px 20px 8px 8px; box-shadow: 6px 6px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 4vw/1 var(--font-title); }
+	.block { width: 100%; border: 4px solid var(--ink); border-radius: 20px 20px 8px 8px; box-shadow: 6px 6px 0 var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 6vh/1 var(--font-title); }
 	.block small { font-size: 0.32em; margin-top: 0.3vw; }
-	.s1 .block { height: 13vw; background: var(--gold); }
-	.s2 .block { height: 9.5vw; background: #e7e2da; }
-	.s3 .block { height: 7vw; background: #f2b48a; }
-	.list { list-style: none; margin: 0; padding: 1vw; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 0.6vw; border-radius: 24px; }
-	.list li { display: flex; align-items: center; gap: 1vw; padding: 0.4vw 1vw; border: 3px solid var(--ink); border-radius: 14px; background: var(--white); 
-		flex: 1 1 0;
-		min-height: 0;
-		max-height: 5vw;
-	}
-	.rk { width: 2.4vw; height: 2.4vw; min-width: 26px; min-height: 26px; flex: none; border: 3px solid var(--ink); border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 clamp(14px, 1.1vw, 24px) var(--font-title); }
-	.list :global(.mini) { width: 2.4vw; height: 2.4vw; min-width: 26px; min-height: 26px; flex: none; border: 3px solid var(--ink); border-radius: 50%; background: var(--green-dark); color: var(--white); display: flex; align-items: center; justify-content: center; font: 600 clamp(12px, 0.9vw, 20px) var(--font-title); }
+	.s1 .block { height: 19vh; background: var(--gold); }
+	.s2 .block { height: 14vh; background: #e7e2da; }
+	.s3 .block { height: 12vh; background: #f2b48a; }
+	.list { list-style: none; margin: 0; padding: 1vw; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 0.8vh; border-radius: 24px; }
+	.list li { flex: none; display: flex; align-items: center; gap: 1vw; padding: 0.5vh 1vw; border: 3px solid var(--ink); border-radius: 14px; background: var(--white); }
+	.rk { width: 3.8vh; height: 3.8vh; min-width: 26px; min-height: 26px; flex: none; border: 3px solid var(--ink); border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 clamp(14px, 1.1vw, 24px) var(--font-title); }
+	.list :global(.mini) { width: 3.8vh; height: 3.8vh; min-width: 26px; min-height: 26px; flex: none; border: 3px solid var(--ink); border-radius: 50%; background: var(--green-dark); color: var(--white); display: flex; align-items: center; justify-content: center; font: 600 clamp(12px, 0.9vw, 20px) var(--font-title); }
 	.nm { flex: 1; min-width: 0; font: 600 clamp(16px, 1.3vw, 28px) var(--font-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.delta { padding: 0 0.5vw; border: 2.5px solid var(--ink); border-radius: 8px; font-size: clamp(12px, 0.9vw, 20px); }
 	.delta.up { background: var(--green); }
 	.delta.down { background: #ffb3a8; }
 	.pts { font: 700 clamp(18px, 1.6vw, 34px) var(--font-title); font-variant-numeric: tabular-nums; }
+	/* Écran peu haut (720p, 768p) : top 8 au lieu de 10, sinon la dernière ligne est coupée. */
+	@media (min-width: 801px) and (max-height: 800px) {
+		.list li:nth-child(n + 7) { display: none; }
+	}
 	/* Écran étroit (aperçu sur un téléphone) : on empile et on laisse défiler. */
 	@media (max-width: 800px) {
 		.tv { height: auto; overflow: visible; padding: 16px; gap: 16px; }
