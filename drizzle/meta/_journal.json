@@ -71,6 +71,13 @@
       "when": 1795009290279,
       "tag": "0009_no_bonus",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796213393406,
+      "tag": "0010_full_points_days",
+      "breakpoints": true
     }
   ]
 }

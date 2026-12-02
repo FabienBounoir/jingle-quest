@@ -39,6 +39,7 @@
 						<span class="date">{dayLabel(d.date)}</span>
 						{#if d.open}<span class="pill green">ouverte</span>{/if}
 						{#if d.noBonus}<span class="pill">sans bonus</span>{/if}
+						{#if d.fullPointsDays}<span class="pill gold">plein tarif {d.fullPointsDays} j de plus</span>{/if}
 					</div>
 					<div class="q">
 						{#if d.questionId}
@@ -52,6 +53,9 @@
 						<input type="time" name="time" value={d.time} aria-label="Heure d'ouverture du {dayLabel(d.date)}" required />
 						<label class="check"><input type="checkbox" name="excluded" checked={d.excluded} /> exclu</label>
 						<label class="check"><input type="checkbox" name="noBonus" checked={d.noBonus} /> sans bonus</label>
+						<label class="check" title="Une réponse dans ces jours-là vaut les points du jour J (0 = rattrapage normal)">
+							plein tarif <input class="jours" type="number" name="fullPointsDays" value={d.fullPointsDays} min="0" max="14" step="1" inputmode="numeric" aria-label="Jours de rattrapage au plein tarif après le {dayLabel(d.date)}" /> j
+						</label>
 						<button class="btn secondary small" type="submit">OK</button>
 					</form>
 				</li>
@@ -72,6 +76,7 @@
 	.day { gap: 4px 14px; flex-wrap: wrap; }
 	.day input[type='time'] { width: 112px; }
 	.day .check { min-height: 36px; gap: 6px; }
+	.day .jours { width: 4.2em; }
 	@media (min-width: 900px) {
 		.list-rows > li { grid-template-columns: 200px minmax(0, 1fr) auto; align-items: center; column-gap: 16px; }
 		.head { flex-direction: column; align-items: flex-start; gap: 2px; }

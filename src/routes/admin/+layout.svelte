@@ -7,6 +7,7 @@
 		{ href: '/admin/questions', label: 'Questions' },
 		{ href: '/admin/listes', label: 'Listes de réponses' },
 		{ href: '/admin/reglages', label: 'Réglages' },
+		{ href: '/admin/joueurs', label: 'Joueurs' },
 		{ href: '/admin/stats', label: 'Statistiques' },
 		{ href: '/admin/donnees', label: 'Données' }
 	];
@@ -29,6 +30,7 @@
 			{/each}
 			<!-- Pages joueur, visibles en aperçu par un admin avant la fin de l'événement. -->
 			<a href="/bilan" class="preview">Aperçu du bilan de fin ↗</a>
+			<a href="/admin/ecran" class="preview" target="_blank" rel="noopener">Écran géant (télé) ↗</a>
 		</nav>
 		<main>{@render children()}</main>
 	</div>
