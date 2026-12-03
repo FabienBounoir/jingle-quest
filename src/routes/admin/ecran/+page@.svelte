@@ -203,7 +203,15 @@
 	<header>
 		<div class="brand">
 			{#if data.hasLogo}<img src="/img/logo" alt="" class="logo" />{/if}
-			<h1 class="title-on-bg">{data.eventName}</h1>
+			<div class="titles">
+				<h1 class="title-on-bg">{data.eventName}</h1>
+				<!-- Annonce admin, la même que la bannière des joueurs (flux SSE) ; retirée quand l'admin la retire. -->
+				{#if live.announce}
+					{#key live.announce.id}
+						<p class="announce" role="status" aria-live="polite"><span aria-hidden="true">📣</span><span class="atext">{live.announce.text}</span></p>
+					{/key}
+				{/if}
+			</div>
 		</div>
 		<div class="live hand" class:off={!live.connected}>
 			<span class="dot"></span>{live.connected ? 'en direct' : 'reconnexion…'}
@@ -292,6 +300,11 @@
 	.brand { display: flex; align-items: center; gap: 1vw; flex: 1; min-width: 0; }
 	/* Même cadre que le logo de la page d'accueil : fond papier, contour, ombre, penché. */
 	.logo { width: min(5vw, 9vh); height: min(5vw, 9vh); min-width: 44px; min-height: 44px; flex: none; box-sizing: border-box; padding: 0.4vw; transform: rotate(-6deg); border: 4px solid var(--ink); border-radius: 16px; background: var(--paper); box-shadow: 5px 5px 0 var(--ink); object-fit: contain; }
+	.titles { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.7vw; }
+	.announce { margin: 0; max-width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 0.7vw; padding: 0.4vw 1.1vw; border: 3.5px solid var(--ink); border-radius: 14px; background: var(--gold); box-shadow: 4px 4px 0 var(--ink); transform: rotate(-0.6deg); font: 600 clamp(16px, 1.35vw, 32px)/1.25 var(--font-title); animation: drop 0.4s ease-out; }
+	/* 3 lignes au plus (annonce de 280 caractères) : l'en-tête ne mange pas la place de la question. */
+	.atext { min-width: 0; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+	@keyframes drop { from { opacity: 0; transform: translateY(-10px) rotate(-3deg); } }
 	.scan { display: flex; align-items: center; gap: 1vw; padding: 0.5vw 1.2vw 0.5vw 0.5vw; border: 4px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 5px 5px 0 var(--ink); transform: rotate(1.5deg); }
 	/* Assez grand pour être scanné à quelques mètres d'une télé. */
 	.qr { width: min(7vw, 12vh); min-width: 72px; aspect-ratio: 1; box-sizing: border-box; padding: 0.4vw; border-radius: 8px; background: var(--white); }
@@ -384,5 +397,5 @@
 	.gain, .up { color: var(--green-dark); font: 700 clamp(16px, 1.4vw, 30px) var(--font-title); animation: flash 0.5s steps(2, jump-none) 10; }
 	.gain { padding: 0 0.5vw; border: 2.5px solid var(--ink); border-radius: 8px; background: var(--green); color: var(--ink); }
 	@keyframes flash { 50% { opacity: 0.2; } }
-	@media (prefers-reduced-motion: reduce) { .gain, .up, .bubble { animation: none; } }
+	@media (prefers-reduced-motion: reduce) { .gain, .up, .bubble, .announce { animation: none; } }
 </style>
