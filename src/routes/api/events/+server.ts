@@ -9,8 +9,8 @@ const MAX_BUFFERED = 64;
 // garantit déjà une session (401 sinon).
 export const GET: RequestHandler = async ({ locals, url, request }) => {
 	const raw = url.searchParams.get('view') as View;
-	// Vue écran géant réservée aux admins (comme sa page).
-	const view = VIEWS.has(raw) && (raw !== 'tv' || locals.isAdmin) ? raw : 'calendar';
+	// Vue écran géant réservée aux admins et au lien télé (comme sa page).
+	const view = VIEWS.has(raw) && (raw !== 'tv' || locals.isAdmin || locals.screen) ? raw : 'calendar';
 	const enc = new TextEncoder();
 	let disconnect = () => {};
 

@@ -85,7 +85,23 @@
 	</form>
 </section>
 
+<section class="card stack" aria-labelledby="tv-title">
+	<h2 id="tv-title">Lien télé</h2>
+	<p>Une adresse secrète pour afficher l'<a href="/admin/ecran" target="_blank" rel="noopener">écran géant</a> sur une télé sans se connecter. Elle n'ouvre que cet écran, rien d'autre de l'admin.</p>
+	{#if form && 'screenUrl' in form && form.screenUrl}
+		<input class="tv-url" readonly value={form.screenUrl} onfocus={(e) => e.currentTarget.select()} aria-label="Lien télé" />
+	{/if}
+	<p class="muted">{data.hasScreenLink ? 'Tu as un lien actif. En créer un nouveau désactive l\'ancien.' : 'Aucun lien actif.'}</p>
+	<div class="row">
+		<form method="POST" action="?/screenLink" use:enhance><button class="btn" type="submit">{data.hasScreenLink ? 'Nouveau lien' : 'Créer un lien'}</button></form>
+		{#if data.hasScreenLink}
+			<form method="POST" action="?/screenRevoke" use:enhance><button class="btn secondary" type="submit">Révoquer</button></form>
+		{/if}
+	</div>
+</section>
+
 <style>
+	.tv-url { width: 100%; font-family: monospace; font-size: 14px; }
 	h2 { font-size: 22px; }
 	.ends { border: 3px dashed var(--ink); border-radius: 16px; padding: 12px 16px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 	.ends legend { font-size: 20px; padding: 0 6px; }

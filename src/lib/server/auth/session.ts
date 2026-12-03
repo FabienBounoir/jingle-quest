@@ -61,3 +61,22 @@ export function deleteSessionCookie(cookies: Cookies) {
 export function safeNext(raw: string | null | undefined): string {
 	return raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') ? raw : '/';
 }
+
+// Lien télé : /admin/ecran?k=<jeton> pose ce cookie, qui n'ouvre que l'écran géant (voir hooks.server.ts).
+// Valable tant que l'admin ne le régénère/révoque pas et reste dans ADMIN_EMAILS.
+export const SCREEN_COOKIE = 'jq_screen';
+
+export async function validateScreenToken(token: string) {
+	const [u] = await db.select().from(users).where(eq(users.screenToken, hashToken(token)));
+	return u ?? null;
+}
+
+export function setScreenCookie(cookies: Cookies, token: string) {
+	cookies.set(SCREEN_COOKIE, token, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: process.env.NODE_ENV === 'production',
+		maxAge: 60 * 60 * 24 * 365
+	});
+}
