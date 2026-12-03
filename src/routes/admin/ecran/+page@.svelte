@@ -124,7 +124,13 @@
 			{#if data.today}
 				<p class="hand kicker">quête n°{data.today.number} · {dayLabel(data.today.date)}</p>
 				<h2>{data.today.text}</h2>
-				{#if data.today.image}<img class="qimg" src="/img/q/{data.today.image}" alt="" />{/if}
+				{#if data.today.letters}<p class="letters">{data.today.letters.split('').join(' ')}</p>{/if}
+				{#if data.today.image || data.today.image2}
+					<div class="qimgs">
+						{#if data.today.image}<img class="qimg" src="/img/q/{data.today.image}" alt="" />{/if}
+						{#if data.today.image2}<img class="qimg" src="/img/q/{data.today.image2}?n=2" alt="" />{/if}
+					</div>
+				{/if}
 				<p class="count"><strong>{answered}</strong> réponse{answered > 1 ? 's' : ''} sur {players} joueur{players > 1 ? 's' : ''}</p>
 			{:else}
 				<h2>Le calendrier n'a pas encore commencé</h2>
@@ -191,6 +197,9 @@
 	.question { min-height: 0; padding: 2vw; justify-content: flex-start; gap: 1.2vw; }
 	.kicker { margin: 0; font-size: clamp(18px, 1.6vw, 32px); }
 	.question h2 { font-size: clamp(26px, 2.8vw, 56px); line-height: 1.15; }
+	.qimgs { flex: 1; min-height: 0; display: flex; gap: 2vw; }
+	.qimgs .qimg { flex: 1 1 0; min-width: 0; }
+	.letters { margin: 0; font: 700 clamp(28px, 3.2vw, 64px) var(--font-title); letter-spacing: 0.1em; }
 	.qimg { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; border: 4px solid var(--ink); border-radius: 18px; background: var(--white); }
 	.count { margin: 0; font-size: clamp(18px, 1.5vw, 30px); }
 	.count strong { font: 700 clamp(28px, 2.6vw, 52px) var(--font-title); }

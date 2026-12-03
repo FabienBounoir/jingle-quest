@@ -19,6 +19,8 @@ export type QuestionPayload = {
 	type: QuestionType;
 	text: string;
 	hasImage: boolean;
+	/** 2e image (ex. l'objet à trouver sur le plan), toujours montrée telle quelle. */
+	hasImage2: boolean;
 	/** Types « list » et « blur » : nom de la liste et ses valeurs (autocomplétion). `id` est le jeton
 	 * aléatoire de la valeur, jamais son id en base (qui suit l'ordre de création, cf. schema.ts). */
 	listName: string | null;
@@ -46,6 +48,7 @@ function loadQuestion(id: number): Promise<CachedQuestion> {
 					type: questions.type,
 					text: questions.text,
 					mime: questions.imageMime,
+					mime2: questions.image2Mime,
 					listId: questions.listId,
 					listName: answerLists.name,
 					config: questions.config,
@@ -68,6 +71,7 @@ function loadQuestion(id: number): Promise<CachedQuestion> {
 				type: q.type,
 				text: q.text,
 				hasImage: q.mime !== null,
+				hasImage2: q.mime2 !== null,
 				listName: q.listName,
 				items: rows.map((r) => ({ id: r.token, label: r.label })),
 				config: q.config,

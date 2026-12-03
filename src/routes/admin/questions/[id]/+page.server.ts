@@ -10,6 +10,13 @@ import { sanitizeImage } from '$lib/server/images';
 import { BadAnswer, parseAdmin, parsePoint, sameShuffledQuestion, type TypedQuestion } from '$lib/server/questionTypes';
 import { IMAGE_TYPES, LIST_TYPES, QUESTION_TYPES, type QuestionType } from '$lib/server/db';
 
+async function cleanImage(buf: Buffer, label: string) {
+	if (buf.length > MAX_IMAGE_BYTES) throw new BadInput(`${label} : 2 Mo maximum.`);
+	const clean = await sanitizeImage(buf); // sans métadonnées (titre, GPS…) : cf. images.ts
+	if (!clean) throw new BadInput(`${label} : JPG, PNG, WebP ou GIF uniquement.`);
+	return clean;
+}
+
 /** 'new' → null, sinon l'id numérique. */
 function parseId(raw: string): number | null {
 	if (raw === 'new') return null;
@@ -31,6 +38,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 				text: questions.text,
 				listId: questions.listId,
 				hasImage: questions.imageMime,
+				hasImage2: questions.image2Mime,
 				config: questions.config,
 				solution: questions.solution, // page admin : la solution est éditée ici
 				day: days.date
@@ -41,7 +49,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		if (!q) error(404, 'Question introuvable');
 		const correct = await db.select({ id: questionAnswers.itemId }).from(questionAnswers).where(eq(questionAnswers.questionId, id));
 		const [{ n }] = await db.select({ n: count() }).from(answers).where(eq(answers.questionId, id));
-		question = { ...q, hasImage: q.hasImage !== null, correct: correct.map((c) => c.id), answered: n };
+		question = { ...q, hasImage: q.hasImage !== null, hasImage2: q.hasImage2 !== null, correct: correct.map((c) => c.id), answered: n };
 	}
 
 	// ponytail: toutes les listes avec leurs valeurs, d'un coup. Quelques milliers de lignes au plus, page admin.
@@ -97,14 +105,19 @@ export const actions: Actions = {
 			const image = await file(fd, 'image');
 			let imagePatch: { image: Buffer | null; imageMime: string | null } | undefined;
 			if (image) {
-				if (image.length > MAX_IMAGE_BYTES) throw new BadInput('Image : 2 Mo maximum.');
-				const clean = await sanitizeImage(image); // sans métadonnées (titre, GPS…) : cf. images.ts
-				if (!clean) throw new BadInput('Image : JPG, PNG, WebP ou GIF uniquement.');
+				const clean = await cleanImage(image, 'Image');
 				imagePatch = { image: clean.data, imageMime: clean.mime };
 			} else if (fd.get('removeImage') === 'on') {
 				if (IMAGE_TYPES.includes(type)) throw new BadInput('Ce type de question a besoin de son image.');
 				imagePatch = { image: null, imageMime: null };
 			}
+			// 2e image : hors solution (jamais notée), donc modifiable même après des réponses.
+			const image2 = await file(fd, 'image2');
+			let image2Patch: { image2: Buffer | null; image2Mime: string | null } | undefined;
+			if (image2) {
+				const clean = await cleanImage(image2, '2e image');
+				image2Patch = { image2: clean.data, image2Mime: clean.mime };
+			} else if (fd.get('removeImage2') === 'on') image2Patch = { image2: null, image2Mime: null };
 
 			return db.transaction(async (tx) => {
 				const [cur] =
@@ -139,7 +152,7 @@ export const actions: Actions = {
 					}
 				}
 
-				const values = { type, text, listId, config: typed.config, solution: typed.solution, ...imagePatch };
+				const values = { type, text, listId, config: typed.config, solution: typed.solution, ...imagePatch, ...image2Patch };
 				const qid =
 					id === null
 						? (await tx.insert(questions).values(values).returning({ id: questions.id }))[0].id

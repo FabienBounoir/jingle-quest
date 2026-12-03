@@ -6,6 +6,9 @@ export const WORD_TRIES = 6;
 export const WORD_POINTS = [1, 0.9, 0.8, 0.65, 0.5, 0.35] as const;
 export const WORD_MIN = 3;
 export const WORD_MAX = 12;
+/** Anagramme : nombre de lettres de la réponse (espaces non comptés). */
+export const ANAGRAM_MIN = 3;
+export const ANAGRAM_MAX = 20;
 
 /** Majuscules sans accents ; tout ce qui n'est pas une lettre est retiré (espaces, tirets…). */
 export const normalizeWord = (s: string) =>

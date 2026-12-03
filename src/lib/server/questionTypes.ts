@@ -6,7 +6,7 @@
 //   - score : réponse du joueur → part des points (0 à 1)
 import { randomInt } from 'node:crypto';
 import { fold } from '$lib/text';
-import { WORD_MAX, WORD_MIN, WORD_POINTS, WORD_TRIES, normalizeWord } from '$lib/word';
+import { ANAGRAM_MAX, ANAGRAM_MIN, WORD_MAX, WORD_MIN, WORD_POINTS, WORD_TRIES, normalizeWord } from '$lib/word';
 import type { QuestionType } from './db/schema';
 
 export class BadAnswer extends Error {}
@@ -31,6 +31,10 @@ export type Point = { x: number; y: number };
 export type PinSolution = Point & { ratio: number };
 export type WordConfig = { length: number };
 export type WordSolution = { word: string };
+/** Lettres déjà mélangées (jamais dans l'ordre de la réponse) ; `words` = longueur de chaque mot. */
+export type AnagramConfig = { letters: string; words: number[] };
+/** `word` : lettres seules, pour comparer ; `display` : la réponse telle que saisie par l'admin. */
+export type AnagramSolution = { word: string; display: string };
 
 /** Types avec config + solution propres (liste, photo floue et zoom passent par question_answers). */
 export type TypedQuestion = Exclude<QuestionType, 'list' | 'blur' | 'zoom'>;
@@ -45,7 +49,8 @@ export const TYPE_LABELS: Record<QuestionType, string> = {
 	blur: 'Photo qui se dévoile',
 	zoom: 'Zoom mystère',
 	pin: 'Viser juste',
-	word: 'Mot mystère'
+	word: 'Mot mystère',
+	anagram: 'Anagramme'
 };
 
 // ---------- Admin : formulaire → config + solution ----------
@@ -74,6 +79,14 @@ export function shuffledOrder(n: number): number[] {
 		[idx[i], idx[j]] = [idx[j], idx[i]];
 	}
 	return idx;
+}
+
+/** Lettres mélangées, jamais dans l'ordre de la réponse (sinon la question se répond toute seule). */
+export function shuffleLetters(word: string): string {
+	for (;;) {
+		const s = shuffledOrder(word.length).map((i) => word[i]).join('');
+		if (s !== word) return s;
+	}
 }
 
 /** Point choisi par l'admin (zoom, viser juste), champs `px` et `py`. */
@@ -148,6 +161,17 @@ export function parseAdmin(type: TypedQuestion, fd: FormData): { config: object;
 		if (word.length < WORD_MIN || word.length > WORD_MAX) throw new BadAnswer(`Mot mystère : entre ${WORD_MIN} et ${WORD_MAX} lettres.`);
 		return { config: { length: word.length } satisfies WordConfig, solution: { word } satisfies WordSolution };
 	}
+	if (type === 'anagram') {
+		const display = String(fd.get('word') ?? '').trim().replace(/\s+/g, ' ');
+		const parts = display.split(/[ -]+/).filter(Boolean).map(normalizeWord);
+		// Même alphabet que le mot mystère : le joueur ne tape que A à Z.
+		if (!parts.length || !display.split(/[ -]+/).every((p) => /^[a-z]+$/i.test(p.normalize('NFD').replace(/\p{Diacritic}/gu, ''))))
+			throw new BadAnswer('Anagramme : lettres A à Z (accents acceptés), mots séparés par un espace ou un tiret, ni chiffre ni ponctuation.');
+		const word = parts.join('');
+		if (word.length < ANAGRAM_MIN || word.length > ANAGRAM_MAX) throw new BadAnswer(`Anagramme : entre ${ANAGRAM_MIN} et ${ANAGRAM_MAX} lettres.`);
+		if (new Set(word).size < 2) throw new BadAnswer('Anagramme : il faut au moins deux lettres différentes.');
+		return { config: { letters: shuffleLetters(word), words: parts.map((p) => p.length) } satisfies AnagramConfig, solution: { word, display } satisfies AnagramSolution };
+	}
 	// zone
 	const [x, y, w, h] = ['zx', 'zy', 'zw', 'zh'].map((k) => num(fd.get(k)));
 	const ok = [x, y, w, h].every((v) => v >= 0 && v <= 1) && w >= 0.01 && h >= 0.01 && x + w <= 1.0001 && y + h <= 1.0001;
@@ -174,6 +198,11 @@ export function sameShuffledQuestion(type: QuestionType, prev: { config: unknown
 		const set = (q: typeof p) => [...q.config.options].sort().join('\u0000');
 		const good = (q: typeof p) => q.config.options[q.solution.correct];
 		return set(p) === set(n) && good(p) === good(n);
+	}
+	if (type === 'anagram') {
+		const p = prev as { solution: AnagramSolution };
+		const n = next as { solution: AnagramSolution };
+		return p.solution?.word === n.solution.word && p.solution?.display === n.solution.display;
 	}
 	if (type === 'match') {
 		const p = prev as { config: MatchConfig; solution: MatchSolution };
@@ -260,6 +289,12 @@ export function scoreAnswer(type: TypedQuestion, config: unknown, solution: unkn
 		if (guesses.length < WORD_TRIES) throw new BadAnswer('Le mot n’est pas encore trouvé : il te reste des essais.');
 		return { score: 0, value: { guesses } };
 	}
+	if (type === 'anagram') {
+		const text = String(fd.get('text') ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
+		if (!normalizeWord(text)) throw new BadAnswer('Tape ta réponse.');
+		// Espaces, tirets, accents et casse ignorés : seules les lettres comptent.
+		return { score: normalizeWord(text) === (solution as AnagramSolution).word ? 1 : 0, value: { text } };
+	}
 	const [x, y] = [num(fd.get('x')), num(fd.get('y'))];
 	if (![x, y].every((v) => v >= 0 && v <= 1)) throw new BadAnswer('Clique sur l’image.');
 	if (type === 'pin') {
@@ -279,12 +314,13 @@ const fmtNumber = (n: number, unit: string) => `${n.toLocaleString('fr-FR')}${un
 /** La réponse d'un joueur, en texte (zone, viser juste : null, elle se dessine sur l'image). */
 export function answerText(type: TypedQuestion, config: unknown, value: unknown): string | null {
 	// Réponse sans valeur (données importées ou anciennes) : « ? » plutôt qu'une page en erreur.
-	const v = (value ?? {}) as { choice?: number; value?: number; order?: number[]; pairs?: number[]; guesses?: string[] };
+	const v = (value ?? {}) as { choice?: number; value?: number; order?: number[]; pairs?: number[]; guesses?: string[]; text?: string };
 	if (type === 'choice') return (config as ChoiceConfig).options[v.choice ?? -1] ?? '?';
 	if (type === 'number') return fmtNumber(v.value ?? 0, (config as NumberConfig).unit);
 	if (type === 'order') return (v.order ?? []).map((i) => (config as OrderConfig).items[i]).join(' → ');
 	if (type === 'match') return matchText(config as MatchConfig, v.pairs ?? []);
 	if (type === 'word') return (v.guesses ?? []).join(' · ');
+	if (type === 'anagram') return v.text ?? '?';
 	return null;
 }
 
@@ -297,5 +333,6 @@ export function solutionText(type: TypedQuestion, config: unknown, solution: unk
 	if (type === 'order') return (solution as OrderSolution).order.map((i) => (config as OrderConfig).items[i]).join(' → ');
 	if (type === 'match') return matchText(config as MatchConfig, (solution as MatchSolution).pairs);
 	if (type === 'word') return (solution as WordSolution).word;
+	if (type === 'anagram') return (solution as AnagramSolution).display;
 	return null;
 }

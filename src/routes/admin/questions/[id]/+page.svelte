@@ -4,7 +4,7 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import ZoneEditor from '$lib/components/ZoneEditor.svelte';
 	import PointEditor from '$lib/components/PointEditor.svelte';
-	import { WORD_MAX, WORD_MIN, WORD_POINTS } from '$lib/word';
+	import { ANAGRAM_MAX, ANAGRAM_MIN, WORD_MAX, WORD_MIN, WORD_POINTS } from '$lib/word';
 	import { dayLabel } from '$lib/dates';
 	let { data, form } = $props();
 
@@ -18,7 +18,8 @@
 		{ id: 'blur', label: 'Photo floue', hint: 'une photo pixellisée que le joueur défloute en perdant des points ; réponse dans une liste' },
 		{ id: 'zoom', label: 'Zoom mystère', hint: 'un détail de la photo en très gros plan, le joueur dézoome en perdant des points ; réponse dans une liste' },
 		{ id: 'pin', label: 'Viser juste', hint: 'cliquer le plus près possible d’un point de l’image (carte, plan…), points selon la distance' },
-		{ id: 'word', label: 'Mot mystère', hint: 'deviner un mot en 6 essais, façon Wordle ; moins de points à chaque essai' }
+		{ id: 'word', label: 'Mot mystère', hint: 'deviner un mot en 6 essais, façon Wordle ; moins de points à chaque essai' },
+		{ id: 'anagram', label: 'Anagramme', hint: 'remettre des lettres mélangées dans l’ordre pour retrouver un mot ou une expression' }
 	] as const;
 
 	const q = $derived(data.question);
@@ -33,7 +34,7 @@
 
 	// Autres types : état initialisé depuis la config et la solution enregistrées.
 	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[] };
-	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string };
+	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string };
 	// svelte-ignore state_referenced_locally
 	const cfg0 = (data.question?.config ?? {}) as Cfg;
 	// svelte-ignore state_referenced_locally
@@ -53,8 +54,15 @@
 	let zone = $state(sol0.x !== undefined && sol0.w !== undefined ? { x: sol0.x, y: sol0.y!, w: sol0.w!, h: sol0.h! } : null);
 	// Zoom (point de départ) et viser juste (cible) : un point sur l'image.
 	let point = $state(sol0.x !== undefined && sol0.w === undefined ? { x: sol0.x, y: sol0.y! } : null);
-	let word = $state(sol0.word ?? '');
+	let word = $state(sol0.display ?? sol0.word ?? '');
 	let newImage = $state<string | null>(null);
+	let newImage2 = $state<string | null>(null);
+	const image2Src = $derived(newImage2 ?? (data.question?.hasImage2 ? `/img/q/${data.question.id}?n=2` : null));
+	function pickImage2(e: Event) {
+		const f = (e.currentTarget as HTMLInputElement).files?.[0];
+		if (newImage2) URL.revokeObjectURL(newImage2);
+		newImage2 = f ? URL.createObjectURL(f) : null;
+	}
 	const imageSrc = $derived(newImage ?? (data.question?.hasImage ? `/img/q/${data.question.id}` : null));
 	function pickImage(e: Event) {
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -137,6 +145,16 @@
 					{#if q?.hasImage && !needsImage}<label class="check"><input type="checkbox" name="removeImage" /> retirer l'image</label>{/if}
 				</div>
 				<p class="muted">JPG, PNG, WebP ou GIF, 2 Mo maximum. Visible par les joueurs seulement à l'ouverture.</p>
+			</div>
+
+			<div class="field">
+				<span>une 2e image ? (optionnel)</span>
+				<div class="row">
+					{#if image2Src}<img src={image2Src} alt="Deuxième visuel actuel" class="thumb" />{/if}
+					<input type="file" name="image2" accept="image/png,image/jpeg,image/webp,image/gif" onchange={pickImage2} />
+					{#if q?.hasImage2}<label class="check"><input type="checkbox" name="removeImage2" /> retirer la 2e image</label>{/if}
+				</div>
+				<p class="muted">{type === 'zone' || type === 'pin' ? 'Par exemple la photo de l’objet à retrouver sur le plan. ' : ''}Toujours montrée nette, à côté de la question.</p>
 			</div>
 
 			{#if type === 'blur'}
@@ -268,6 +286,13 @@
 				<p class="muted">
 					{WORD_MIN} à {WORD_MAX} lettres, un seul mot (accents ignorés, ni espace ni tiret). Les joueurs ont 6 essais ; trouvé au 1er essai = {WORD_POINTS.map((p) => `${Math.round(p * 100)} %`).join(' → ')} au 6e.
 					La question sert d'indice : « Nom du projet de migration cloud lancé en 2024 ».
+				</p>
+			{:else if type === 'anagram'}
+				<h2 id="ok-title">La réponse</h2>
+				<label class="field"><span>mot ou expression à retrouver</span><input type="text" name="word" bind:value={word} maxlength="40" autocomplete="off" placeholder="ex. Père Noël" readonly={locked} /></label>
+				<p class="muted">
+					{ANAGRAM_MIN} à {ANAGRAM_MAX} lettres, plusieurs mots possibles (accents ignorés, pas de chiffres). Les joueurs voient les lettres mélangées et le nombre de lettres de chaque mot ; une seule tentative.
+					Seule cette réponse compte : évite un mot qui a d'autres anagrammes courantes (NICHE / CHIEN).
 				</p>
 			{/if}
 		</section>

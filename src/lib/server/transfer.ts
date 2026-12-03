@@ -43,6 +43,8 @@ export type ExportFile = {
 		solution: unknown;
 		day: string | null;
 		image: Image | null;
+		/** Absente des exports d'avant la 2e image. */
+		image2?: Image | null;
 	}[];
 	days: { date: string; time: string; excluded: boolean; noBonus?: boolean; fullPointsDays?: number }[];
 };
@@ -86,7 +88,8 @@ export async function exportData(): Promise<ExportFile> {
 			solution: q.solution,
 			correct: qa.filter((a) => a.questionId === q.id).map((a) => label.get(a.itemId)!),
 			day: dayOf.get(q.id) ?? null,
-			image: img(q.image, q.imageMime)
+			image: img(q.image, q.imageMime),
+			image2: img(q.image2, q.image2Mime)
 		})),
 		days: ds.map((d) => ({ date: d.date, time: localParts(d.opensAt, s.timezone).time, excluded: d.excluded, noBonus: d.noBonus, fullPointsDays: d.fullPointsDays }))
 	};
@@ -119,6 +122,8 @@ function typedForm(type: TypedQuestion, config: unknown, solution: unknown): For
 		add('ratio', sol.ratio);
 	} else if (type === 'word') {
 		add('word', sol.word);
+	} else if (type === 'anagram') {
+		add('word', (sol as { display?: unknown }).display);
 	} else {
 		add('zx', sol.x);
 		add('zy', sol.y);
@@ -195,6 +200,7 @@ export function parseExport(raw: unknown) {
 		if (q.day !== null && (!dates.has(q.day) || usedDays.has(q.day))) throw new ImportError(`${where} : jour ${q.day} inconnu ou déjà pris.`);
 		if (q.day) usedDays.add(q.day);
 		const img = image(q.image, where);
+		const img2 = image(q.image2, `${where} (2e image)`);
 		if (IMAGE_TYPES.includes(type) && !img) throw new ImportError(`${where} : ce type de question a besoin de son image.`);
 		if (LIST_TYPES.includes(type)) {
 			const items = q.list ? lists.get(q.list) : undefined;
@@ -213,13 +219,13 @@ export function parseExport(raw: unknown) {
 					throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'point invalide'}`);
 				}
 			}
-			return { type, text: q.text, list: q.list, correct: q.correct, config: {}, solution, day: q.day, image: img };
+			return { type, text: q.text, list: q.list, correct: q.correct, config: {}, solution, day: q.day, image: img, image2: img2 };
 		}
 		// On repasse par la validation du formulaire admin : un fichier ne peut rien introduire qu'un
 		// admin n'aurait pas pu saisir (l'ordre est remélangé au passage).
 		try {
 			const typed = parseAdmin(type as TypedQuestion, typedForm(type as TypedQuestion, q.config, q.solution));
-			return { type, text: q.text, list: null, correct: [], ...typed, day: q.day, image: img };
+			return { type, text: q.text, list: null, correct: [], ...typed, day: q.day, image: img, image2: img2 };
 		} catch (e) {
 			throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'réglages invalides'}`);
 		}
@@ -246,7 +252,7 @@ export async function importData(raw: unknown): Promise<{ lists: number; questio
 		return c ? { buf: c.data, mime: c.mime } : null;
 	};
 	data.settings.logo = await clean(data.settings.logo);
-	for (const q of data.questions) q.image = await clean(q.image);
+	for (const q of data.questions) [q.image, q.image2] = [await clean(q.image), await clean(q.image2)];
 
 	await db.transaction(async (tx) => {
 		await tx.delete(days);
@@ -281,7 +287,9 @@ export async function importData(raw: unknown): Promise<{ lists: number; questio
 					config: q.config,
 					solution: q.solution,
 					image: q.image?.buf ?? null,
-					imageMime: q.image?.mime ?? null
+					imageMime: q.image?.mime ?? null,
+					image2: q.image2?.buf ?? null,
+					image2Mime: q.image2?.mime ?? null
 				})
 				.returning({ id: questions.id });
 			if (LIST_TYPES.includes(q.type))
