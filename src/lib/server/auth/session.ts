@@ -71,12 +71,17 @@ export async function validateScreenToken(token: string) {
 	return u ?? null;
 }
 
+// Le lien télé doit marcher dans une iframe d'un autre site (logiciel d'affichage dynamique) : un cookie
+// Lax n'y est jamais envoyé. None + Partitioned (CHIPS) : accepté en contexte tiers, mais rangé à part pour
+// chaque site qui intègre la page, donc inutilisable ailleurs. Secure obligatoire avec None (http://localhost
+// est accepté par les navigateurs). Ne donne de toute façon accès qu'à l'écran géant (hooks.server.ts).
 export function setScreenCookie(cookies: Cookies, token: string) {
 	cookies.set(SCREEN_COOKIE, token, {
 		path: '/',
 		httpOnly: true,
-		sameSite: 'lax',
-		secure: process.env.NODE_ENV === 'production',
+		sameSite: 'none',
+		secure: true,
+		partitioned: true,
 		maxAge: 60 * 60 * 24 * 365
 	});
 }
