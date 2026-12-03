@@ -7,6 +7,9 @@
 	type Status = 'unsupported' | 'loading' | 'off' | 'on' | 'denied';
 	let status = $state<Status>('loading');
 	let busy = $state(false);
+	// « C'est noté ! » juste après l'activation, puis le bouton devient « Désactiver » (sinon on croit
+	// que cliquer sur « C'est noté » confirme, alors que ça désabonne).
+	let justOn = $state(false);
 
 	const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
@@ -48,6 +51,10 @@
 			const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey!) });
 			const res = await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
 			status = res.ok ? 'on' : 'off';
+			if (res.ok) {
+				justOn = true;
+				setTimeout(() => (justOn = false), 2000);
+			}
 		} catch {
 			status = 'off';
 		} finally {
@@ -62,13 +69,17 @@
 		<div class="txt">
 			<p class="title">Me prévenir 5 min avant</p>
 			<p class="muted">
-				{#if status === 'denied'}Notifications bloquées : autorise-les dans les réglages du navigateur.{:else}Une notification sur ce navigateur avant chaque ouverture, même onglet fermé.{/if}
+				{#if status === 'denied'}Notifications bloquées : autorise-les dans les réglages du navigateur.{:else if status === 'on'}Activé sur ce navigateur : une notification avant chaque ouverture, même onglet fermé.{:else}Une notification sur ce navigateur avant chaque ouverture, même onglet fermé.{/if}
 			</p>
 		</div>
 		{#if status !== 'denied'}
-			<button type="button" class="btn small {status === 'on' ? 'on' : ''}" aria-pressed={status === 'on'} disabled={busy} onclick={toggle}>
-				{status === 'on' ? 'C’est noté !' : 'Activer'}
-			</button>
+			{#if justOn}
+				<span class="btn small on" role="status">C’est noté !</span>
+			{:else}
+				<button type="button" class="btn small {status === 'on' ? 'secondary' : ''}" disabled={busy} onclick={toggle}>
+					{status === 'on' ? 'Désactiver' : 'Activer'}
+				</button>
+			{/if}
 		{/if}
 	</div>
 {/if}
