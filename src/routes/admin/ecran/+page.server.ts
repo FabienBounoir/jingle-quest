@@ -13,9 +13,9 @@ import { getSettings } from "$lib/server/settings";
 import { localParts } from "$lib/server/tz";
 
 // Écran géant (télé de la salle de pause). Page hors du layout admin (+page@), donc le garde-fou de
-// admin/+layout.server.ts ne s'applique pas : on revérifie ici.
+// admin/+layout.server.ts ne s'applique pas : on revérifie ici. locals.screen : ouverte par le lien télé.
 export const load: PageServerLoad = async ({ locals }) => {
-	if (!locals.isAdmin) error(403, "Réservé aux admins");
+	if (!locals.isAdmin && !locals.screen) error(403, "Réservé aux admins");
 	const s = await getSettings();
 	const now = new Date();
 	const all = await getDays();

@@ -1,7 +1,9 @@
 import { eq, notInArray, sql } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { eligibleDates } from '$lib/server/calendar';
-import { days, db, settings } from '$lib/server/db';
+import { days, db, settings, users } from '$lib/server/db';
+import { generateToken } from '$lib/server/auth/tokens';
+import { config } from '$lib/server/config';
 import { BadInput, file, guard, hhmm, int, isoDate, str } from '$lib/server/form';
 import { getSettings, invalidateSettings } from '$lib/server/settings';
 import { isValidTimeZone, localParts, zonedTime } from '$lib/server/tz';
@@ -9,20 +11,34 @@ import { endOf } from '$lib/server/game';
 import { MAX_IMAGE_BYTES } from '$lib/server/upload';
 import { sanitizeImage } from '$lib/server/images';
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const { logo, ...s } = await getSettings();
 	const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(days);
 	const end = endOf(s);
+	const [me] = await db.select({ t: users.screenToken }).from(users).where(eq(users.id, locals.user!.id));
 	return {
 		s: { ...s, hasLogo: logo !== null },
 		dayCount: n,
 		// Fin réglée à la main (champs pré-remplis) et fin effective (affichée en clair).
 		endsAt: s.endsAt ? localParts(s.endsAt, s.timezone) : null,
-		effectiveEnd: localParts(end, s.timezone)
+		effectiveEnd: localParts(end, s.timezone),
+		hasScreenLink: me?.t != null
 	};
 };
 
 export const actions: Actions = {
+	// Lien télé de l'admin connecté. On ne garde que le hash : l'URL ne s'affiche qu'une fois, en régénérer
+	// une invalide l'ancienne.
+	screenLink: async ({ locals }) => {
+		const { token, hash } = generateToken();
+		await db.update(users).set({ screenToken: hash }).where(eq(users.id, locals.user!.id));
+		return { ok: 'Lien télé créé. Copie-le maintenant : il ne sera plus affiché.', screenUrl: `${config.publicBaseUrl}/admin/ecran?k=${token}` };
+	},
+	screenRevoke: async ({ locals }) => {
+		await db.update(users).set({ screenToken: null }).where(eq(users.id, locals.user!.id));
+		return { ok: 'Lien télé révoqué : les télés qui l\'utilisaient sont déconnectées.' };
+	},
+
 	save: async ({ request }) =>
 		guard(async () => {
 			const fd = await request.formData();

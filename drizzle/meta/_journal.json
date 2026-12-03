@@ -78,6 +78,13 @@
       "when": 1796213393406,
       "tag": "0010_full_points_days",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796300225744,
+      "tag": "0011_screen_token",
+      "breakpoints": true
     }
   ]
 }

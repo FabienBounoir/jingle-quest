@@ -32,6 +32,8 @@ export const users = pgTable('users', {
 	avatar: bytea('avatar'),
 	// Le joueur a masqué sa photo : on l'efface et on ne la relit plus au login.
 	avatarHidden: boolean('avatar_hidden').notNull().default(false),
+	/** sha256 du jeton du lien télé de cet admin (écran géant sans connexion). null = pas de lien. */
+	screenToken: text('screen_token').unique(),
 	createdAt: tstz('created_at').notNull().defaultNow(),
 	lastLoginAt: tstz('last_login_at').notNull().defaultNow()
 });
