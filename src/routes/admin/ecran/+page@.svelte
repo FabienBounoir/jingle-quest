@@ -124,7 +124,12 @@
 		if (matchMedia('(max-width: 800px)').matches) return; // téléphone : la page défile
 		// Seul le bloc texte compte : la photo penchée ou le polaroïd dépassent un peu exprès.
 		const txt = el.querySelector<HTMLElement>('.txt');
-		while (txt && k > 0.55 && txt.scrollHeight > el.clientHeight + 1) card.style.setProperty('--k', String((k -= 0.05)));
+		// Bas du dernier élément comparé au bas de la zone (scrollHeight compte aussi les jambages des chiffres).
+		const over = () => {
+			const last = txt?.lastElementChild;
+			return !!last && last.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom + 1;
+		};
+		while (k > 0.55 && over()) card.style.setProperty('--k', String((k -= 0.05)));
 	}
 	$effect(() => {
 		if (!bodyEl) return;
@@ -177,6 +182,23 @@
 	{#if more > 0}<p class="bubble hand more">et {more} autre{more > 1 ? 's' : ''}…</p>{/if}
 </div>
 
+{#snippet footer()}
+	<footer class="foot">
+		{#if data.today}<p class="count"><strong>{answered}</strong> réponse{answered > 1 ? 's' : ''} sur {players} joueur{players > 1 ? 's' : ''}</p>{/if}
+		{#if data.next}
+			<p class="next">
+				<span class="hand">prochain cadeau {dayLabel(data.next.date)} à {data.next.time.replace(':', 'h')}</span>
+				<span class="clock" aria-live="off">
+					{#if t.d > 0}<span>{t.d}<small>j</small></span>{/if}
+					<span>{t.h}<small>h</small></span><span>{t.m}<small>min</small></span><span>{t.s}<small>s</small></span>
+				</span>
+			</p>
+		{:else}
+			<p class="hand next">{data.ended ? 'l’aventure est terminée, merci à tous !' : 'dernière case ouverte : à vous de jouer !'}</p>
+		{/if}
+	</footer>
+{/snippet}
+
 <main class="tv" ondblclick={toggleFull}>
 	<header>
 		<div class="brand">
@@ -188,11 +210,8 @@
 		</div>
 		<div class="scan">
 			<!-- SVG produit par le serveur (bibliothèque qrcode) depuis ORIGIN : rien de saisi par un utilisateur. -->
-			<div class="qr" role="img" aria-label="QR code vers {data.siteUrl}">{@html data.qr}</div>
-			<div class="scan-txt">
-				<p class="scan-t">Scanne et joue !</p>
-				<p class="hand">{data.siteUrl}</p>
-			</div>
+			<div class="qr" role="img" aria-label="QR code vers le site du jeu">{@html data.qr}</div>
+			<p class="scan-t">Scanne et joue !</p>
 		</div>
 	</header>
 
@@ -211,6 +230,7 @@
 								{/each}
 							</ol>
 						{/if}
+						{#if layout === 'tall'}{@render footer()}{/if}
 					</div>
 					{#if main}
 						<div class="pic">
@@ -228,20 +248,8 @@
 				<h2>Le calendrier n'a pas encore commencé</h2>
 			{/if}
 
-			<footer class="foot">
-				{#if data.today}<p class="count"><strong>{answered}</strong> réponse{answered > 1 ? 's' : ''} sur {players} joueur{players > 1 ? 's' : ''}</p>{/if}
-				{#if data.next}
-					<p class="next">
-						<span class="hand">prochain cadeau {dayLabel(data.next.date)} à {data.next.time.replace(':', 'h')}</span>
-						<span class="clock" aria-live="off">
-							{#if t.d > 0}<span>{t.d}<small>j</small></span>{/if}
-							<span>{t.h}<small>h</small></span><span>{t.m}<small>min</small></span><span>{t.s}<small>s</small></span>
-						</span>
-					</p>
-				{:else}
-					<p class="hand next">{data.ended ? 'l’aventure est terminée, merci à tous !' : 'dernière case ouverte : à vous de jouer !'}</p>
-				{/if}
-			</footer>
+			<!-- Portrait : le pied passe dans la colonne de gauche, sous la question (la photo prend toute la hauteur). -->
+			{#if layout !== 'tall'}{@render footer()}{/if}
 		</section>
 
 		<section class="board">
@@ -288,9 +296,7 @@
 	/* Assez grand pour être scanné à quelques mètres d'une télé. */
 	.qr { width: min(7vw, 12vh); min-width: 72px; aspect-ratio: 1; box-sizing: border-box; padding: 0.4vw; border-radius: 8px; background: var(--white); }
 	.qr :global(svg) { display: block; width: 100%; height: 100%; }
-	.scan-txt p { margin: 0; }
-	.scan-t { font: 700 clamp(18px, 1.6vw, 36px)/1.1 var(--font-title); }
-	.scan .hand { font-size: clamp(14px, 1.1vw, 26px); }
+	.scan-t { margin: 0; font: 700 clamp(18px, 1.6vw, 36px)/1.1 var(--font-title); }
 	h1 { font-size: clamp(28px, 3.4vw, 64px); }
 	.live { display: inline-flex; align-items: center; gap: 8px; color: var(--white); font-size: clamp(16px, 1.4vw, 28px); }
 	.dot { width: 14px; height: 14px; border-radius: 50%; background: #3fdc7a; border: 2.5px solid var(--ink); animation: pulse 1.4s ease-in-out infinite; }
@@ -326,6 +332,7 @@
 	.inset { position: absolute; right: 0.6vw; bottom: 0.6vw; margin: 0; width: min(30%, 13vw); max-height: 85%; box-sizing: border-box; padding: 0.5vw 0.5vw 0.2vw; display: flex; flex-direction: column; gap: 0.2vw; border: 4px solid var(--ink); border-radius: 14px; background: var(--white); box-shadow: 6px 6px 0 var(--ink); transform: rotate(4deg); }
 	.inset img { display: block; width: 100%; min-height: 0; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
 	.inset figcaption { text-align: center; font-size: clamp(14px, 1.3vw, 28px); }
+	.tall .foot { margin-top: auto; }
 	.foot { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4vw 2vw; border-top: 3px dashed var(--ink); padding-top: 0.8vw; }
 	.foot p { margin: 0; }
 	.count { font-size: clamp(16px, 1.4vw, 30px); }

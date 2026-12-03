@@ -76,7 +76,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 		})),
 		players,
 		qr: await qr,
-		siteUrl: config.publicBaseUrl.replace(/^https?:\/\//, ""),
 		serverNow: now.getTime(),
 	};
 };
