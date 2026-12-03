@@ -11,6 +11,16 @@ import {
 } from "$lib/server/play";
 import { getSettings } from "$lib/server/settings";
 import { localParts } from "$lib/server/tz";
+import { config } from "$lib/server/config";
+import QRCode from "qrcode";
+
+// QR code vers le site (se connecter, puis jouer) : même adresse pour tout le monde, calculé une fois.
+const qr = QRCode.toString(`${config.publicBaseUrl}/`, {
+	type: "svg",
+	margin: 0,
+	errorCorrectionLevel: "M",
+	color: { dark: "#2a1a1fff", light: "#ffffffff" },
+});
 
 // Écran géant (télé de la salle de pause). Page hors du layout admin (+page@), donc le garde-fou de
 // admin/+layout.server.ts ne s'applique pas : on revérifie ici. locals.screen : ouverte par le lien télé.
@@ -45,6 +55,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 					image2: q.hasImage2 ? q.id : null,
 					// Anagramme : les lettres mélangées (ce que voient les joueurs).
 					letters: q.type === 'anagram' ? (q.config as { letters: string }).letters : null,
+					// QCM : les propositions, lisibles de loin (les joueurs les voient déjà).
+					options: q.type === 'choice' ? (q.config as { options: string[] }).options : null,
 					answered,
 				}
 			: null,
@@ -63,6 +75,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			delta: r.delta,
 		})),
 		players,
+		qr: await qr,
+		siteUrl: config.publicBaseUrl.replace(/^https?:\/\//, ""),
 		serverNow: now.getTime(),
 	};
 };
