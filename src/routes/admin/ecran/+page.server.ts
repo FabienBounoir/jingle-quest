@@ -42,6 +42,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 					text: q.text,
 					// Photo floue, zoom : l'original en grand sur la télé donnerait la réponse.
 					image: q.hasImage && !STAGED_TYPES.includes(q.type) ? q.id : null,
+					image2: q.hasImage2 ? q.id : null,
+					// Anagramme : les lettres mélangées (ce que voient les joueurs).
+					letters: q.type === 'anagram' ? (q.config as { letters: string }).letters : null,
 					answered,
 				}
 			: null,

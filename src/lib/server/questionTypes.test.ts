@@ -158,6 +158,35 @@ describe('Mot mystère', () => {
 	});
 });
 
+describe('Anagramme', () => {
+	const q = parseAdmin('anagram', form([['word', ' Père  Noël ']]));
+	const c = q.config as { letters: string; words: number[] };
+	const play = (text: string) => scoreAnswer('anagram', q.config, q.solution, form([['text', text]]));
+	it('mélange les lettres sans jamais donner la réponse, garde la forme des mots', () => {
+		expect(q.solution).toEqual({ word: 'PERENOEL', display: 'Père Noël' });
+		expect(c.words).toEqual([4, 4]);
+		expect([...c.letters].sort().join('')).toBe([...'PERENOEL'].sort().join(''));
+		for (let i = 0; i < 50; i++) expect((parseAdmin('anagram', form([['word', 'aab']])).config as { letters: string }).letters).not.toBe('AAB');
+	});
+	it('refuse ce que le joueur ne pourrait pas taper', () => {
+		expect(() => parseAdmin('anagram', form([['word', 'Noël 2026']]))).toThrow(/A à Z/);
+		expect(() => parseAdmin('anagram', form([['word', 'ab']]))).toThrow(/entre 3 et 20/);
+		expect(() => parseAdmin('anagram', form([['word', 'aaaa']]))).toThrow(/deux lettres différentes/);
+	});
+	it('ignore accents, casse, espaces et tirets à la notation', () => {
+		expect(play('pere-noel').score).toBe(1);
+		expect(play('  PÈRE NOËL ').score).toBe(1);
+		expect(play('PERE NOLE').score).toBe(0);
+		expect(() => play(' - ')).toThrow(BadAnswer);
+		expect(answerText('anagram', q.config, play('pere noel').value)).toBe('pere noel');
+		expect(solutionText('anagram', q.config, q.solution)).toBe('Père Noël');
+	});
+	it('garde le même mélange si la réponse ne change pas', () => {
+		expect(sameShuffledQuestion('anagram', q, parseAdmin('anagram', form([['word', 'Père Noël']])))).toBe(true);
+		expect(sameShuffledQuestion('anagram', q, parseAdmin('anagram', form([['word', 'Père Fouettard']])))).toBe(false);
+	});
+});
+
 describe('answerText sans valeur enregistrée', () => {
 	it('affiche « ? » au lieu de planter', () => {
 		expect(answerText('choice', { options: ['A', 'B'] }, null)).toBe('?');

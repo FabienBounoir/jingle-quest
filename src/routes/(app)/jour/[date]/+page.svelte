@@ -7,6 +7,7 @@
 	import ZoneInput from '$lib/components/answers/ZoneInput.svelte';
 	import MatchInput from '$lib/components/answers/MatchInput.svelte';
 	import WordInput from '$lib/components/answers/WordInput.svelte';
+	import AnagramInput from '$lib/components/answers/AnagramInput.svelte';
 	import BlurImage from '$lib/components/BlurImage.svelte';
 	import { BLUR_MULTIPLIERS } from '$lib/blur';
 	import { WORD_POINTS } from '$lib/word';
@@ -21,7 +22,7 @@
 	let ready = $state(false); // autres types : le composant de saisie dit si la réponse est complète
 	let sending = $state(false);
 	const q = $derived(data.question);
-	const cfg = $derived(q.config as { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; length?: number });
+	const cfg = $derived(q.config as { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; length?: number; letters?: string; words?: number[] });
 	const listLike = $derived(q.type === 'list' || q.type === 'blur' || q.type === 'zoom');
 	const staged = $derived(q.type === 'blur' || q.type === 'zoom');
 	const onImage = $derived(q.type === 'zone' || q.type === 'pin'); // l'image est le champ de réponse
@@ -67,8 +68,13 @@
 		<!-- Zone : l'image EST le champ de réponse (ou le support du résultat), on ne l'affiche pas deux fois. -->
 		{#if staged && q.hasImage}
 			<BlurImage id={q.id} bind:stage={blurStage} canUnblur={!data.myAnswer && !data.ended} preview={data.preview} zoom={q.type === 'zoom'} />
-		{:else if q.hasImage && !onImage}
-			<img src={imgSrc} alt="Illustration de la question" class="qimg" />
+		{/if}
+		<!-- 2e image (ex. l'objet à retrouver sur le plan) : à côté de la 1re, ou seule si la 1re sert de champ de réponse. -->
+		{#if (q.hasImage && !onImage && !staged) || q.hasImage2}
+			<div class="qimgs" class:aside={onImage}>
+				{#if q.hasImage && !onImage && !staged}<img src={imgSrc} alt="Illustration de la question" class="qimg" />{/if}
+				{#if q.hasImage2}<img src="{imgSrc}?n=2" alt="Deuxième illustration de la question" class="qimg" />{/if}
+			</div>
 		{/if}
 		<h2 id="q">{q.text}</h2>
 
@@ -148,6 +154,8 @@
 					<ZoneInput src={imgSrc} bind:ready />
 				{:else if q.type === 'match'}
 					<MatchInput left={cfg.left ?? []} right={cfg.right ?? []} bind:ready />
+				{:else if q.type === 'anagram'}
+					<AnagramInput letters={cfg.letters ?? ''} words={cfg.words ?? []} bind:ready />
 				{/if}
 
 				{#if error}<p class="notice error" role="alert">{error}</p>{/if}
@@ -200,6 +208,10 @@
 	.preview { background: var(--gold); }
 
 	.main { display: flex; flex-direction: column; gap: 22px; border-radius: 30px 26px 32px 24px; }
+	.qimgs { display: flex; flex-wrap: wrap; gap: 14px; }
+	.qimgs .qimg { flex: 1 1 240px; width: auto; min-width: 0; }
+	/* Zone, viser juste : la 2e image n'est qu'un repère, c'est le plan dessous qu'on clique. */
+	.qimgs.aside .qimg { max-height: 220px; }
 	.qimg { width: 100%; max-height: 360px; object-fit: contain; border: 3.5px solid var(--ink); border-radius: 18px; background: var(--white); transform: rotate(-1deg); }
 	h2 { font-size: clamp(24px, 4.5vw, 34px); line-height: 1.15; }
 	.answer { display: flex; flex-direction: column; gap: 18px; }

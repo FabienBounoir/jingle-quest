@@ -16,8 +16,16 @@ import { getSettings } from '$lib/server/settings';
 export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const id = Number(params.id);
 	if (!Number.isInteger(id)) error(404);
+	// ?n=2 : la 2e image (jamais dévoilée par niveaux), mêmes règles d'accès que la première.
+	const second = url.searchParams.get('n') === '2';
 	const [q] = await db
-		.select({ image: questions.image, mime: questions.imageMime, type: questions.type, solution: questions.solution, opensAt: days.opensAt })
+		.select({
+			image: second ? questions.image2 : questions.image,
+			mime: second ? questions.image2Mime : questions.imageMime,
+			type: questions.type,
+			solution: questions.solution,
+			opensAt: days.opensAt
+		})
 		.from(questions)
 		.leftJoin(days, eq(days.questionId, questions.id))
 		.where(eq(questions.id, id));
@@ -28,7 +36,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 
 	// Un admin voit l'original (éditeur), sauf sur la page joueur (?stage) où il voit ce que voient les joueurs.
 	const asPlayer = !locals.isAdmin || url.searchParams.has('stage');
-	if (STAGED_TYPES.includes(q.type) && asPlayer) {
+	if (STAGED_TYPES.includes(q.type) && asPlayer && !second) {
 		const s = await getSettings();
 		const ended = now >= endOf(s).getTime();
 		// Aperçu admin avant l'ouverture : niveau choisi dans la page (rien n'est enregistré). Sinon, la base.

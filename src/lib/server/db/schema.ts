@@ -73,9 +73,10 @@ export const listItems = pgTable(
  * list (autocomplétion dans une liste), choice (QCM), number (estimation), order (remettre dans l'ordre),
  * zone (clic sur l'image), match (associer deux colonnes), blur (photo floue que le joueur défloute,
  * chaque niveau lui coûtant des points ; réponse dans une liste), zoom (zoom mystère : même principe en
- * dézoomant), pin (viser un point de l'image, points selon la distance), word (mot mystère façon Wordle).
+ * dézoomant), pin (viser un point de l'image, points selon la distance), word (mot mystère façon Wordle),
+ * anagram (lettres mélangées à remettre dans l'ordre).
  */
-export const QUESTION_TYPES = ['list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word'] as const;
+export const QUESTION_TYPES = ['list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram'] as const;
 /** Types dont la réponse se choisit dans une liste (bonnes réponses dans question_answers). */
 export const LIST_TYPES: readonly QuestionType[] = ['list', 'blur', 'zoom'];
 /** Types dont l'image se dévoile par niveaux, chacun coûtant des points (niveau dans `reveals`). */
@@ -94,12 +95,15 @@ export const questions = pgTable(
 		listId: integer('list_id').references(() => answerLists.id),
 		image: bytea('image'),
 		imageMime: text('image_mime'),
+		/** 2e image, optionnelle, jamais dévoilée par niveaux (ex. la photo de l'objet à trouver sur le plan). */
+		image2: bytea('image2'),
+		image2Mime: text('image2_mime'),
 		/** Ce que voit le joueur (propositions du QCM, éléments mélangés, unité…). Cf. questionTypes.ts. */
 		config: jsonb('config').notNull().default({}),
 		/** La solution des types hors « list » (zoom : le point de départ). Ne quitte JAMAIS le serveur avant la fin de l'événement. */
 		solution: jsonb('solution').notNull().default({})
 	},
-	(t) => [check('questions_type', sql`${t.type} in ('list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word')`)]
+	(t) => [check('questions_type', sql`${t.type} in ('list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram')`)]
 );
 
 /** Bonnes réponses d'une question (une ou plusieurs valeurs de sa liste). */

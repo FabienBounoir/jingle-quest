@@ -49,6 +49,9 @@ describe('parseExport', () => {
 		const bad = valid() as ReturnType<typeof valid> & { questions: unknown[] };
 		bad.questions.push({ type: 'choice', text: 'QCM ?', list: null, correct: [], config: { options: ['A'] }, solution: { correct: 0 }, day: null, image: null });
 		expect(() => parseExport(bad)).toThrow(/Question 2 : QCM/);
+		const ana = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+		ana.questions.push({ type: 'anagram', text: 'Anagramme', list: null, correct: [], config: { letters: 'LEON', words: [4] }, solution: { word: 'NOEL', display: 'Noël' }, day: null, image: null, image2: null });
+		expect(parseExport(ana).questions[1]).toMatchObject({ type: 'anagram', solution: { word: 'NOEL', display: 'Noël' }, image2: null });
 		const zone = valid() as ReturnType<typeof valid> & { questions: unknown[] };
 		zone.questions.push({ type: 'zone', text: 'Où ?', list: null, correct: [], config: {}, solution: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, day: null, image: null });
 		expect(() => parseExport(zone)).toThrow(/besoin de son image/);
