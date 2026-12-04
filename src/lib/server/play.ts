@@ -6,6 +6,7 @@ import { atFullPoints, cellState, endOf, isSameDay, points, recap, scoringOf, ty
 import { inArray } from 'drizzle-orm';
 import { BadAnswer, answerText, scoreAnswer, solutionText, type PinSolution, type Point, type TypedQuestion, type WordSolution, type ZoneSolution } from './questionTypes';
 import { LIST_TYPES, STAGED_TYPES, type QuestionType } from './db/schema';
+import { answerKind } from '$lib/qtypes';
 import { WORD_TRIES, normalizeWord, wordMarks } from '$lib/word';
 import { getAnswered, getRanking, onAnswer } from './live';
 import { getSettings } from './settings';
@@ -29,6 +30,9 @@ export type QuestionPayload = {
 	config: unknown;
 };
 type CachedQuestion = QuestionPayload & { secret: unknown; itemIdByToken: Map<string, number> };
+
+/** Solution du type qui note la réponse : photo floue et zoom à cliquer la rangent dans `target`. */
+const kindSecret = (q: { type: QuestionType; secret: unknown }) => (STAGED_TYPES.includes(q.type) ? (q.secret as { target?: unknown }).target : q.secret);
 
 // ponytail: cache sans TTL, vidé par l'admin à chaque enregistrement (un seul pod, SPECS §7.6).
 // À 9h, 2 000 chargements de la même question = 1 lecture en base.
@@ -147,12 +151,13 @@ export const answeredCount = getAnswered;
 
 /** La réponse d'un joueur, en texte (zone : null, elle se dessine sur l'image). */
 export async function myAnswerText(q: QuestionPayload, a: { itemId: number | null; value: unknown }): Promise<string | null> {
-	if (LIST_TYPES.includes(q.type)) {
+	const kind = answerKind(q.type, q.config);
+	if (kind === 'list') {
 		if (a.itemId === null) return '?';
 		const [it] = await db.select({ label: listItems.label }).from(listItems).where(eq(listItems.id, a.itemId));
 		return it?.label ?? '?';
 	}
-	return answerText(q.type as TypedQuestion, q.config, a.value);
+	return answerText(kind, q.config, a.value);
 }
 
 /**
@@ -160,12 +165,13 @@ export async function myAnswerText(q: QuestionPayload, a: { itemId: number | nul
  */
 export async function reveal(questionId: number): Promise<{ text: string | null; zone: ZoneSolution | null; pin: Point | null }> {
 	const q = await loadQuestion(questionId);
-	if (q.type === 'zone') return { text: null, zone: q.secret as ZoneSolution, pin: null };
-	if (q.type === 'pin') {
-		const { x, y } = q.secret as PinSolution;
+	const kind = answerKind(q.type, q.config);
+	if (kind === 'zone') return { text: null, zone: kindSecret(q) as ZoneSolution, pin: null };
+	if (kind === 'pin') {
+		const { x, y } = kindSecret(q) as PinSolution;
 		return { text: null, zone: null, pin: { x, y } };
 	}
-	if (!LIST_TYPES.includes(q.type)) return { text: solutionText(q.type as TypedQuestion, q.config, q.secret), zone: null, pin: null };
+	if (kind !== 'list') return { text: solutionText(kind, q.config, q.secret), zone: null, pin: null };
 	const rows = await db
 		.select({ label: listItems.label })
 		.from(questionAnswers)
@@ -215,7 +221,8 @@ export async function history(userId: string, { withSolutions = false } = {}) {
 	for (const d of opened) {
 		const q = await getQuestion(d.questionId!);
 		const a = byQuestion.get(q.id) ?? null;
-		const answer = !a ? null : LIST_TYPES.includes(q.type) ? (labels.get(a.itemId ?? -1) ?? '?') : answerText(q.type as TypedQuestion, q.config, a.value);
+		const kind = answerKind(q.type, q.config);
+		const answer = !a ? null : kind === 'list' ? (labels.get(a.itemId ?? -1) ?? '?') : answerText(kind, q.config, a.value);
 		rows.push({
 			date: d.date,
 			number: all.findIndex((x) => x.date === d.date) + 1,
@@ -360,7 +367,8 @@ export async function submitAnswer(
 	let correct: boolean;
 	let itemId: number | null = null;
 	let value: unknown = null;
-	if (LIST_TYPES.includes(q.type)) {
+	const kind = answerKind(q.type, q.config);
+	if (kind === 'list') {
 		itemId = q.itemIdByToken.get(String(fd.get('itemId') ?? '')) ?? null;
 		if (itemId === null) return { ok: false, status: 400, error: 'Choisis une réponse dans la liste.' };
 		const [{ n }] = await db
@@ -369,24 +377,24 @@ export async function submitAnswer(
 			.where(and(eq(questionAnswers.questionId, q.id), eq(questionAnswers.itemId, itemId)));
 		correct = n > 0;
 		score = correct ? 1 : 0;
-		if (STAGED_TYPES.includes(q.type)) {
-			// Photo défloutée ou dézoomée : une bonne réponse rapporte moins. Niveau lu en base (jamais celui du client),
-			// sauf en aperçu admin où rien n'est enregistré et où la page envoie le niveau affiché.
-			const stage = opts.dryRun ? Math.min(LAST_STAGE, Math.max(0, Number(fd.get('stage')) || 0)) : await revealStage(user.id, q.id);
-			score = correct ? BLUR_MULTIPLIERS[stage] : 0;
-			value = { stage };
-		}
 	} else {
 		try {
 			// Mot mystère : les essais sont lus en base, jamais dans le formulaire (sauf aperçu admin).
 			const form = q.type === 'word' && !opts.dryRun ? wordForm(await storedGuesses(user.id, q.id)) : fd;
-			const r = scoreAnswer(q.type as TypedQuestion, q.config, q.secret, form);
+			const r = scoreAnswer(kind as TypedQuestion, q.config, kindSecret(q), form);
 			({ score, value } = r);
 			correct = r.correct ?? score >= 1;
 		} catch (e) {
 			if (e instanceof BadAnswer) return { ok: false, status: 400, error: e.message };
 			throw e;
 		}
+	}
+	if (STAGED_TYPES.includes(q.type)) {
+		// Photo défloutée ou dézoomée : une bonne réponse rapporte moins. Niveau lu en base (jamais celui du client),
+		// sauf en aperçu admin où rien n'est enregistré et où la page envoie le niveau affiché.
+		const stage = opts.dryRun ? Math.min(LAST_STAGE, Math.max(0, Number(fd.get('stage')) || 0)) : await revealStage(user.id, q.id);
+		score *= BLUR_MULTIPLIERS[stage];
+		value = { ...(value as object | null), stage };
 	}
 	// Aperçu d'une case pas encore ouverte : on simule une réponse à la seconde d'ouverture.
 	const early = day.opensAt > now;

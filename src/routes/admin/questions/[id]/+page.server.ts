@@ -8,7 +8,15 @@ import { localParts } from '$lib/server/tz';
 import { MAX_IMAGE_BYTES } from '$lib/server/upload';
 import { sanitizeImage } from '$lib/server/images';
 import { BadAnswer, parseAdmin, parsePoint, sameShuffledQuestion, type TypedQuestion } from '$lib/server/questionTypes';
-import { IMAGE_TYPES, LIST_TYPES, QUESTION_TYPES, type QuestionType } from '$lib/server/db';
+import { IMAGE_TYPES, QUESTION_TYPES, STAGED_TYPES, type QuestionType } from '$lib/server/db';
+import { answerKind } from '$lib/qtypes';
+
+/** Photo floue, zoom à cliquer : la cible de « viser juste » arrive en champs préfixés « t » (le zoom a déjà son px/py). */
+function targetForm(fd: FormData) {
+	const sub = new FormData();
+	for (const k of ['px', 'py', 'ratio']) sub.append(k, String(fd.get(`t${k}`) ?? ''));
+	return sub;
+}
 
 async function cleanImage(buf: Buffer, label: string) {
 	if (buf.length > MAX_IMAGE_BYTES) throw new BadInput(`${label} : 2 Mo maximum.`);
@@ -79,12 +87,15 @@ export const actions: Actions = {
 			const type = String(fd.get('type') ?? 'list') as QuestionType;
 			if (!QUESTION_TYPES.includes(type)) throw new BadInput('Type de question inconnu.');
 			const day = String(fd.get('day') ?? '');
+			// Photo floue, zoom : réponse dans une liste, ou clic (zone, viser juste) sur la 2e image.
+			const kind = answerKind(type, { answer: fd.get('answer') });
+			const onImage2 = STAGED_TYPES.includes(type) && kind !== 'list';
 
 			// Selon le type : la liste et ses bonnes réponses, ou la config et la solution.
 			let listId: number | null = null;
 			let correct: number[] = [];
 			let typed = { config: {} as unknown, solution: {} as unknown };
-			if (LIST_TYPES.includes(type)) {
+			if (kind === 'list') {
 				listId = int(fd, 'listId', { min: 1, max: 2 ** 31 - 1, label: 'Liste de réponses' });
 				correct = [...new Set(fd.getAll('correct').map(Number))].filter(Number.isInteger);
 				if (correct.length === 0) throw new BadInput('Choisis au moins une bonne réponse.');
@@ -95,8 +106,12 @@ export const actions: Actions = {
 				if (valid.length !== correct.length) throw new BadInput('Les bonnes réponses doivent venir de la liste choisie.');
 			}
 			try {
-				if (type === 'zoom') typed = { config: {}, solution: parsePoint(fd, 'Zoom') }; // point de départ du zoom
-				else if (!LIST_TYPES.includes(type)) typed = parseAdmin(type as TypedQuestion, fd);
+				if (STAGED_TYPES.includes(type)) {
+					const center = type === 'zoom' ? parsePoint(fd, 'Zoom') : {}; // point de départ du zoom
+					typed = !onImage2
+						? { config: {}, solution: center }
+						: { config: { answer: kind }, solution: { ...center, target: parseAdmin(kind as TypedQuestion, kind === 'pin' ? targetForm(fd) : fd).solution } };
+				} else if (kind !== 'list') typed = parseAdmin(kind, fd);
 			} catch (e) {
 				if (e instanceof BadAnswer) throw new BadInput(e.message);
 				throw e;
@@ -111,24 +126,28 @@ export const actions: Actions = {
 				if (IMAGE_TYPES.includes(type)) throw new BadInput('Ce type de question a besoin de son image.');
 				imagePatch = { image: null, imageMime: null };
 			}
-			// 2e image : hors solution (jamais notée), donc modifiable même après des réponses.
+			// 2e image : hors solution (jamais notée), donc modifiable même après des réponses… sauf si on clique dessus.
 			const image2 = await file(fd, 'image2');
 			let image2Patch: { image2: Buffer | null; image2Mime: string | null } | undefined;
 			if (image2) {
 				const clean = await cleanImage(image2, '2e image');
 				image2Patch = { image2: clean.data, image2Mime: clean.mime };
-			} else if (fd.get('removeImage2') === 'on') image2Patch = { image2: null, image2Mime: null };
+			} else if (fd.get('removeImage2') === 'on') {
+				if (onImage2) throw new BadInput('Cette réponse se clique sur la 2e image : elle est obligatoire.');
+				image2Patch = { image2: null, image2Mime: null };
+			}
 
 			return db.transaction(async (tx) => {
 				const [cur] =
 					id === null
 						? [undefined]
 						: await tx
-								.select({ type: questions.type, listId: questions.listId, config: questions.config, solution: questions.solution, mime: questions.imageMime })
+								.select({ type: questions.type, listId: questions.listId, config: questions.config, solution: questions.solution, mime: questions.imageMime, mime2: questions.image2Mime })
 								.from(questions)
 								.where(eq(questions.id, id));
 				if (id !== null && !cur) throw new BadInput('Question introuvable.');
 				if (IMAGE_TYPES.includes(type) && !image && !cur?.mime) throw new BadInput('Ce type de question a besoin d’une image.');
+				if (onImage2 && !image2 && !cur?.mime2) throw new BadInput('Ajoute la 2e image : c’est sur elle que les joueurs cliquent.');
 				// Ordre ou association inchangés : on garde le mélange déjà enregistré au lieu d'en tirer un nouveau.
 				if (cur?.type === type && sameShuffledQuestion(type, cur, typed)) typed = { config: cur.config, solution: cur.solution };
 
@@ -147,7 +166,8 @@ export const actions: Actions = {
 							curCorrect !== [...correct].sort().join() ||
 							JSON.stringify(cur.config) !== JSON.stringify(typed.config) ||
 							JSON.stringify(cur.solution) !== JSON.stringify(typed.solution) ||
-							(IMAGE_TYPES.includes(type) && imagePatch !== undefined);
+							(IMAGE_TYPES.includes(type) && imagePatch !== undefined) ||
+							(onImage2 && image2Patch !== undefined);
 						if (changed) throw new BadInput(`${n} joueur(s) ont déjà répondu : le type, la solution et l'image (zone, photo) sont figés.`);
 					}
 				}

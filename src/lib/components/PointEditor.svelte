@@ -2,7 +2,8 @@
 	// Admin : placer un point sur l'image d'un clic (point de départ du zoom, cible de « viser juste »).
 	// Envoie aussi les proportions de l'image (`ratio`), pour mesurer les distances en vraies proportions.
 	type Point = { x: number; y: number };
-	let { src, point = $bindable(null), disabled = false, hint }: { src: string | null; point?: Point | null; disabled?: boolean; hint: string } = $props();
+	// `prefix` : deux points dans le même formulaire (zoom : départ + cible sur la 2e image).
+	let { src, point = $bindable(null), disabled = false, hint, prefix = '' }: { src: string | null; point?: Point | null; disabled?: boolean; hint: string; prefix?: string } = $props();
 	let ratio = $state<number | null>(null);
 	let img = $state<HTMLImageElement>();
 	const measure = () => {
@@ -30,9 +31,9 @@
 {:else}
 	<p class="notice error">Ajoute d'abord une image : le point se place dessus.</p>
 {/if}
-<input type="hidden" name="px" value={r4(point?.x)} />
-<input type="hidden" name="py" value={r4(point?.y)} />
-<input type="hidden" name="ratio" value={r4(ratio)} />
+<input type="hidden" name="{prefix}px" value={r4(point?.x)} />
+<input type="hidden" name="{prefix}py" value={r4(point?.y)} />
+<input type="hidden" name="{prefix}ratio" value={r4(ratio)} />
 
 <style>
 	.pic { position: relative; display: block; width: 100%; padding: 0; border: 3px solid var(--ink); border-radius: 14px; overflow: hidden; background: var(--white); cursor: crosshair; }

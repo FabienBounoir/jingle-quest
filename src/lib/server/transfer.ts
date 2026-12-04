@@ -9,6 +9,7 @@ import { MAX_IMAGE_BYTES, MAX_LABEL, sniffImage } from './upload';
 import { sanitizeImage } from './images';
 import { parseAdmin, parsePoint, type TypedQuestion } from './questionTypes';
 import { IMAGE_TYPES, LIST_TYPES, QUESTION_TYPES, type QuestionType } from './db/schema';
+import { answerKind } from '$lib/qtypes';
 
 export const FORMAT = 'jingle-quest/1';
 
@@ -203,11 +204,14 @@ export function parseExport(raw: unknown) {
 		const img2 = image(q.image2, `${where} (2e image)`);
 		if (IMAGE_TYPES.includes(type) && !img) throw new ImportError(`${where} : ce type de question a besoin de son image.`);
 		if (LIST_TYPES.includes(type)) {
+			// Photo floue, zoom : réponse dans une liste, ou clic sur la 2e image (cible dans solution.target).
+			const kind = answerKind(type, q.config);
 			const items = q.list ? lists.get(q.list) : undefined;
-			if (!items) throw new ImportError(`${where} : liste « ${q.list} » absente du fichier.`);
-			if (!Array.isArray(q.correct) || q.correct.length === 0 || !q.correct.every((c) => items.has(c)))
+			if (kind === 'list' && !items) throw new ImportError(`${where} : liste « ${q.list} » absente du fichier.`);
+			if (kind === 'list' && (!Array.isArray(q.correct) || q.correct.length === 0 || !q.correct.every((c) => items!.has(c))))
 				throw new ImportError(`${where} : bonnes réponses absentes de la liste « ${q.list} ».`);
-			let solution = {};
+			if (kind !== 'list' && !img2) throw new ImportError(`${where} : la réponse se clique sur la 2e image, absente du fichier.`);
+			let solution: object = {};
 			if (type === 'zoom') {
 				const p = (q.solution ?? {}) as { x?: unknown; y?: unknown };
 				const fd = new FormData();
@@ -219,7 +223,13 @@ export function parseExport(raw: unknown) {
 					throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'point invalide'}`);
 				}
 			}
-			return { type, text: q.text, list: q.list, correct: q.correct, config: {}, solution, day: q.day, image: img, image2: img2 };
+			if (kind === 'list') return { type, text: q.text, list: q.list, correct: q.correct, config: {}, solution, day: q.day, image: img, image2: img2 };
+			try {
+				const target = parseAdmin(kind as TypedQuestion, typedForm(kind as TypedQuestion, {}, (q.solution as { target?: unknown } | null)?.target)).solution;
+				return { type, text: q.text, list: null, correct: [], config: { answer: kind }, solution: { ...solution, target }, day: q.day, image: img, image2: img2 };
+			} catch (e) {
+				throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'cible invalide'}`);
+			}
 		}
 		// On repasse par la validation du formulaire admin : un fichier ne peut rien introduire qu'un
 		// admin n'aurait pas pu saisir (l'ordre est remélangé au passage).
@@ -292,7 +302,7 @@ export async function importData(raw: unknown): Promise<{ lists: number; questio
 					image2Mime: q.image2?.mime ?? null
 				})
 				.returning({ id: questions.id });
-			if (LIST_TYPES.includes(q.type))
+			if (q.correct.length)
 				await tx.insert(questionAnswers).values(q.correct.map((c) => ({ questionId: row.id, itemId: itemIds.get(`${q.list}\u0000${c}`)! })));
 			if (q.day) questionOfDay.set(q.day, row.id);
 		}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TYPE_SHORT as TYPES } from '$lib/qtypes';
 	import { dayLabel } from '$lib/dates';
 	let { data } = $props();
 	const STATE = {
@@ -11,7 +12,6 @@
 		wrapped: { label: '', cls: '' },
 		empty: { label: '', cls: '' }
 	} as const;
-	const TYPES: Record<string, string> = { list: 'Liste', choice: 'QCM', number: 'Estimation', order: 'Ordre', zone: 'Zone', match: 'Associer', blur: 'Photo floue', zoom: 'Zoom mystère', pin: 'Viser juste', word: 'Mot mystère' };
 </script>
 
 <div class="page">
