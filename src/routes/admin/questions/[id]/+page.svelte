@@ -15,8 +15,8 @@
 		{ id: 'order', label: 'Ordre', hint: '3 à 5 éléments à remettre dans l’ordre' },
 		{ id: 'zone', label: 'Zone', hint: 'cliquer au bon endroit sur l’image' },
 		{ id: 'match', label: 'Associer', hint: '3 à 5 paires à relier' },
-		{ id: 'blur', label: 'Photo floue', hint: 'une photo pixellisée que le joueur défloute en perdant des points ; réponse dans une liste' },
-		{ id: 'zoom', label: 'Zoom mystère', hint: 'un détail de la photo en très gros plan, le joueur dézoome en perdant des points ; réponse dans une liste' },
+		{ id: 'blur', label: 'Photo floue', hint: 'une photo pixellisée que le joueur défloute en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' },
+		{ id: 'zoom', label: 'Zoom mystère', hint: 'un détail de la photo en très gros plan, le joueur dézoome en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' },
 		{ id: 'pin', label: 'Viser juste', hint: 'cliquer le plus près possible d’un point de l’image (carte, plan…), points selon la distance' },
 		{ id: 'word', label: 'Mot mystère', hint: 'deviner un mot en 6 essais, façon Wordle ; moins de points à chaque essai' },
 		{ id: 'anagram', label: 'Anagramme', hint: 'remettre des lettres mélangées dans l’ordre pour retrouver un mot ou une expression' }
@@ -33,8 +33,8 @@
 	let filter = $state('');
 
 	// Autres types : état initialisé depuis la config et la solution enregistrées.
-	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[] };
-	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string };
+	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin' };
+	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string; target?: Sol };
 	// svelte-ignore state_referenced_locally
 	const cfg0 = (data.question?.config ?? {}) as Cfg;
 	// svelte-ignore state_referenced_locally
@@ -51,9 +51,14 @@
 	// Associer : saisi par paires (gauche → droite), le serveur mélange la colonne de droite.
 	let matchLeft = $state(pad(cfg0.left ?? [], 5));
 	let matchRight = $state(pad(cfg0.left && cfg0.right && sol0.pairs ? cfg0.left.map((_, i) => cfg0.right![sol0.pairs![i]]) : [], 5));
-	let zone = $state(sol0.x !== undefined && sol0.w !== undefined ? { x: sol0.x, y: sol0.y!, w: sol0.w!, h: sol0.h! } : null);
+	// Photo floue, zoom : réponse dans une liste, ou clic sur la 2e image (cible rangée dans solution.target).
+	let answer = $state<'list' | 'zone' | 'pin'>(cfg0.answer ?? 'list');
+	const zsol = sol0.target ?? sol0;
+	let zone = $state(zsol.x !== undefined && zsol.w !== undefined ? { x: zsol.x, y: zsol.y!, w: zsol.w!, h: zsol.h! } : null);
 	// Zoom (point de départ) et viser juste (cible) : un point sur l'image.
 	let point = $state(sol0.x !== undefined && sol0.w === undefined ? { x: sol0.x, y: sol0.y! } : null);
+	// Photo floue, zoom en « viser juste » : la cible, sur la 2e image.
+	let target = $state(sol0.target?.x !== undefined && sol0.target.w === undefined ? { x: sol0.target.x, y: sol0.target.y! } : null);
 	let word = $state(sol0.display ?? sol0.word ?? '');
 	let newImage = $state<string | null>(null);
 	let newImage2 = $state<string | null>(null);
@@ -62,15 +67,18 @@
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
 		if (newImage2) URL.revokeObjectURL(newImage2);
 		newImage2 = f ? URL.createObjectURL(f) : null;
+		if (f && onImage2) [zone, target] = [null, null]; // nouvelle 2e image : la cible est à replacer
 	}
 	const imageSrc = $derived(newImage ?? (data.question?.hasImage ? `/img/q/${data.question.id}` : null));
 	function pickImage(e: Event) {
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
 		if (newImage) URL.revokeObjectURL(newImage);
 		newImage = f ? URL.createObjectURL(f) : null;
-		if (f) [zone, point] = [null, null]; // nouvelle image : la zone ou le point sont à replacer
+		if (f) [zone, point] = [onImage2 ? zone : null, null]; // nouvelle image : la zone ou le point sont à replacer
 	}
-	const listLike = $derived(type === 'list' || type === 'blur' || type === 'zoom');
+	const staged = $derived(type === 'blur' || type === 'zoom');
+	const onImage2 = $derived(staged && answer !== 'list');
+	const listLike = $derived(type === 'list' || (staged && answer === 'list'));
 	const needsImage = $derived(type === 'zone' || type === 'blur' || type === 'zoom' || type === 'pin');
 	const drawnOn = $derived(type === 'zone' || type === 'zoom' || type === 'pin'); // l'image s'affiche dans l'éditeur
 	const canSave = $derived(!listLike || selected.length > 0);
@@ -154,8 +162,26 @@
 					<input type="file" name="image2" accept="image/png,image/jpeg,image/webp,image/gif" onchange={pickImage2} />
 					{#if q?.hasImage2}<label class="check"><input type="checkbox" name="removeImage2" /> retirer la 2e image</label>{/if}
 				</div>
-				<p class="muted">{type === 'zone' || type === 'pin' ? 'Par exemple la photo de l’objet à retrouver sur le plan. ' : ''}Toujours montrée nette, à côté de la question.</p>
+				<p class="muted">
+					{#if onImage2}Obligatoire : les joueurs cliquent dessus (ex. le plan des locaux), toujours nette.
+					{:else}{type === 'zone' || type === 'pin' ? 'Par exemple la photo de l’objet à retrouver sur le plan. ' : ''}Toujours montrée nette, à côté de la question.{/if}
+				</p>
 			</div>
+
+			{#if staged}
+				<fieldset class="types">
+					<legend class="hand">comment répondre ?</legend>
+					<div class="row">
+						{#each [{ id: 'list', label: 'Dans une liste' }, { id: 'zone', label: 'Zone sur la 2e image' }, { id: 'pin', label: 'Viser juste sur la 2e image' }] as m (m.id)}
+							<label class="type" class:on={answer === m.id}>
+								<input type="radio" name="answer" value={m.id} bind:group={answer} disabled={locked && answer !== m.id} />
+								{m.label}
+							</label>
+						{/each}
+					</div>
+					{#if onImage2}<p class="muted">Ex. « Où a été prise cette photo ? » : le joueur clique sur le plan. Les points du clic sont multipliés par ceux du niveau de {type === 'zoom' ? 'dézoom' : 'défloutage'}.</p>{/if}
+				</fieldset>
+			{/if}
 
 			{#if type === 'blur'}
 				<p class="notice ok">
@@ -280,6 +306,13 @@
 				<h2 id="ok-title">La cible</h2>
 				<PointEditor src={imageSrc} bind:point disabled={locked} hint="Clique sur l'endroit exact à viser." />
 				<p class="muted">Points selon la distance du clic (en part du grand côté de l'image) : à 3 % = 100 %, à 6 % = 70 %, à 12 % = 40 %, à 20 % = 15 %, au-delà = 0.</p>
+			{:else if onImage2 && answer === 'zone'}
+				<h2 id="ok-title">La bonne zone (2e image)</h2>
+				<ZoneEditor src={image2Src} bind:rect={zone} disabled={locked} />
+			{:else if onImage2}
+				<h2 id="ok-title">La cible (2e image)</h2>
+				<PointEditor src={image2Src} bind:point={target} prefix="t" disabled={locked} hint="Clique sur l'endroit exact à viser." />
+				<p class="muted">Points selon la distance du clic : à 3 % = 100 %, à 6 % = 70 %, à 12 % = 40 %, à 20 % = 15 %, au-delà = 0 ; puis multipliés par le niveau de {type === 'zoom' ? 'dézoom' : 'défloutage'}.</p>
 			{:else if type === 'word'}
 				<h2 id="ok-title">Le mot</h2>
 				<label class="field"><span>mot à trouver</span><input type="text" name="word" bind:value={word} minlength={WORD_MIN} maxlength={WORD_MAX} autocomplete="off" placeholder="ex. ATLAS" readonly={locked} /></label>

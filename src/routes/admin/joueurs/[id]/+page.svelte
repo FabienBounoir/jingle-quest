@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TYPE_SHORT as TYPES } from '$lib/qtypes';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { dayLabel } from '$lib/dates';
 	let { data } = $props();
@@ -12,7 +13,6 @@
 		wrapped: { label: '', cls: '' },
 		empty: { label: '', cls: '' }
 	} as const;
-	const TYPES: Record<string, string> = { list: 'Liste', choice: 'QCM', number: 'Estimation', order: 'Ordre', zone: 'Zone', match: 'Associer', blur: 'Photo floue', zoom: 'Zoom mystère', pin: 'Viser juste', word: 'Mot mystère' };
 	const at = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 	const duration = (ms: number) => {
 		const s = Math.round(ms / 1000);

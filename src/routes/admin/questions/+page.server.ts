@@ -8,6 +8,7 @@ export const load: PageServerLoad = async () => {
 			id: questions.id,
 			text: questions.text,
 			type: questions.type,
+			config: questions.config,
 			list: answerLists.name,
 			hasImage: sql<boolean>`${questions.image} is not null`,
 			day: days.date,

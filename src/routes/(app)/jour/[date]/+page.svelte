@@ -15,6 +15,7 @@
 	import { dayLabel } from '$lib/dates';
 	import { live } from '$lib/live.svelte';
 	import { ordinal } from '$lib/text';
+	import { answerKind } from '$lib/qtypes';
 	let { data, form } = $props();
 	const answered = $derived(live.answered?.questionId === data.question.id ? live.answered.count : data.answered);
 
@@ -23,13 +24,16 @@
 	let sending = $state(false);
 	const q = $derived(data.question);
 	const cfg = $derived(q.config as { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; length?: number; letters?: string; words?: number[] });
-	const listLike = $derived(q.type === 'list' || q.type === 'blur' || q.type === 'zoom');
+	const kind = $derived(answerKind(q.type, q.config));
+	const listLike = $derived(kind === 'list');
 	const staged = $derived(q.type === 'blur' || q.type === 'zoom');
-	const onImage = $derived(q.type === 'zone' || q.type === 'pin'); // l'image est le champ de réponse
+	const onImage = $derived(kind === 'zone' || kind === 'pin'); // l'image est le champ de réponse
+	const onImage2 = $derived(staged && onImage); // photo floue, zoom : on clique sur la 2e image (ex. le plan)
 	const canSubmit = $derived(listLike ? value !== null : ready);
 	// Mot mystère : essais renvoyés par l'action (aperçu admin : seule source), sinon ceux de la base.
 	const guesses = $derived(form && 'guesses' in form && form.guesses ? form.guesses : data.guesses);
 	const imgSrc = $derived(`/img/q/${q.id}`);
+	const answerSrc = $derived(onImage2 ? `${imgSrc}?n=2` : imgSrc);
 	const zonePoint = $derived(data.myAnswer?.value as { x: number; y: number } | null | undefined);
 	// Juste = réussi, même avec des points réduits (photo défloutée) ; points partiels = presque.
 	const verdict = $derived(!data.myAnswer ? null : data.myAnswer.isCorrect ? 'ok' : data.myAnswer.score > 0 ? 'part' : 'ko');
@@ -70,17 +74,17 @@
 			<BlurImage id={q.id} bind:stage={blurStage} canUnblur={!data.myAnswer && !data.ended} preview={data.preview} zoom={q.type === 'zoom'} />
 		{/if}
 		<!-- 2e image (ex. l'objet à retrouver sur le plan) : à côté de la 1re, ou seule si la 1re sert de champ de réponse. -->
-		{#if (q.hasImage && !onImage && !staged) || q.hasImage2}
+		{#if (q.hasImage && !onImage && !staged) || (q.hasImage2 && !onImage2)}
 			<div class="qimgs" class:aside={onImage}>
 				{#if q.hasImage && !onImage && !staged}<img src={imgSrc} alt="Illustration de la question" class="qimg" />{/if}
-				{#if q.hasImage2}<img src="{imgSrc}?n=2" alt="Deuxième illustration de la question" class="qimg" />{/if}
+				{#if q.hasImage2 && !onImage2}<img src="{imgSrc}?n=2" alt="Deuxième illustration de la question" class="qimg" />{/if}
 			</div>
 		{/if}
 		<h2 id="q">{q.text}</h2>
 
 		{#if onImage && (data.myAnswer || data.ended)}
 			<div class="zone-view">
-				<img src={imgSrc} alt="Ta réponse sur l’illustration de la question" />
+				<img src={answerSrc} alt="Ta réponse sur l’illustration de la question" />
 				{#if data.reveal?.zone}
 					{@const z = data.reveal.zone}
 					<span class="sol" style:left="{z.x * 100}%" style:top="{z.y * 100}%" style:width="{z.w * 100}%" style:height="{z.h * 100}%" aria-hidden="true"></span>
@@ -139,11 +143,11 @@
 					};
 				}}
 			>
+				<!-- Aperçu admin uniquement : le serveur lit sinon le niveau en base. -->
+				{#if staged && data.preview}<input type="hidden" name="stage" value={blurStage} />{/if}
 				{#if listLike}
 					<Combobox items={q.items} bind:value id="answer" label="ta réponse · {q.listName} :" />
 					<input type="hidden" name="itemId" value={value ?? ''} />
-					<!-- Aperçu admin uniquement : le serveur lit sinon le niveau en base. -->
-					{#if staged && data.preview}<input type="hidden" name="stage" value={blurStage} />{/if}
 				{:else if q.type === 'choice'}
 					<ChoiceInput options={cfg.options ?? []} bind:ready />
 				{:else if q.type === 'number'}
@@ -151,7 +155,7 @@
 				{:else if q.type === 'order'}
 					<OrderInput items={cfg.items ?? []} bind:ready />
 				{:else if onImage}
-					<ZoneInput src={imgSrc} bind:ready />
+					<ZoneInput src={answerSrc} bind:ready />
 				{:else if q.type === 'match'}
 					<MatchInput left={cfg.left ?? []} right={cfg.right ?? []} bind:ready />
 				{:else if q.type === 'anagram'}
@@ -167,7 +171,7 @@
 
 				<div class="submit">
 					<div class="gain">
-						<span>{q.type === 'number' || q.type === 'order' || q.type === 'match' || q.type === 'pin' ? 'jusqu’à' : 'si c’est juste :'} <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</span>
+						<span>{q.type === 'number' || q.type === 'order' || q.type === 'match' || kind === 'pin' ? 'jusqu’à' : 'si c’est juste :'} <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</span>
 						{#if bonusLeft > 0}
 							<div class="bar"><div style:width="{(bonusLeft / (data.scoring.bonusMinutes * 60_000)) * 100}%"></div></div>
 						{/if}
