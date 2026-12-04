@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { LAST_STAGE } from '$lib/blur';
+import { stagePoints } from '$lib/blur';
 import { pixelated, zoomed } from '$lib/server/blur';
 import { STAGED_TYPES, days, db, questions } from '$lib/server/db';
 import type { Point } from '$lib/server/questionTypes';
@@ -24,6 +24,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 			mime: second ? questions.image2Mime : questions.imageMime,
 			type: questions.type,
 			solution: questions.solution,
+			config: questions.config,
 			opensAt: days.opensAt
 		})
 		.from(questions)
@@ -40,10 +41,11 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		const s = await getSettings();
 		const ended = now >= endOf(s).getTime();
 		// Aperçu admin avant l'ouverture : niveau choisi dans la page (rien n'est enregistré). Sinon, la base.
-		const previewStage = locals.isAdmin && !open ? Math.min(LAST_STAGE, Math.max(0, Number(url.searchParams.get('stage')) || 0)) : null;
-		const stage = ended ? LAST_STAGE : (previewStage ?? (await revealStage(locals.user!.id, id)));
-		if (stage < LAST_STAGE) {
-			const img = q.type === 'zoom' ? await zoomed(id, stage, q.image, q.solution as Point) : await pixelated(id, stage, q.image);
+		const last = stagePoints(q.config).length - 1;
+		const previewStage = locals.isAdmin && !open ? Math.max(0, Number(url.searchParams.get('stage')) || 0) : null;
+		const stage = ended ? last : Math.min(last, previewStage ?? (await revealStage(locals.user!.id, id)));
+		if (stage < last) {
+			const img = q.type === 'zoom' ? await zoomed(id, stage, q.image, q.solution as Point, (q.config as { zoomSteps?: number[] }).zoomSteps) : await pixelated(id, stage, q.image);
 			return new Response(new Uint8Array(img), {
 				// Jamais en cache : la même URL doit donner la version suivante à l'étape suivante.
 				headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }

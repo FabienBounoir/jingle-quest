@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { BLUR_LEVELS } from '$lib/blur';
+import { BLUR_LEVELS, ZOOM_CROPS, stagePoints, zoomCrop } from '$lib/blur';
 import { pixelated, zoomed } from './blur';
 
 describe('pixelated', () => {
@@ -29,5 +29,19 @@ describe('zoomed', () => {
 		const { data, info } = await sharp(out).raw().toBuffer({ resolveWithObject: true });
 		expect([info.width, info.height]).toEqual([200, 100]);
 		expect(Math.min(...data)).toBeGreaterThan(200);
+	});
+});
+
+describe('zoomCrop', () => {
+	it('garde le barème historique sans réglage, sinon les crans de la question', () => {
+		expect(ZOOM_CROPS.map((_, s) => zoomCrop(s))).toEqual([...ZOOM_CROPS]);
+		expect(zoomCrop(0, [0.2, 0.5, 1])).toBe(0.2);
+	});
+});
+
+describe('stagePoints', () => {
+	it('barème complet par défaut, mêmes bornes avec moins de crans', () => {
+		expect(stagePoints({}).length).toBe(11);
+		expect(stagePoints({ zoomSteps: [0.2, 0.5, 1] })).toEqual([1, 0.7, 0.2]);
 	});
 });

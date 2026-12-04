@@ -1,7 +1,7 @@
 // Accès base côté joueur : calendrier, question, soumission, classement. Règles pures dans game.ts.
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { answerLists, answers, days, db, listItems, questionAnswers, questions, reveals, users } from '$lib/server/db';
-import { BLUR_MULTIPLIERS, LAST_STAGE } from '$lib/blur';
+import { stagePoints } from '$lib/blur';
 import { atFullPoints, cellState, endOf, isSameDay, points, recap, scoringOf, type CellState } from './game';
 import { inArray } from 'drizzle-orm';
 import { BadAnswer, answerText, scoreAnswer, solutionText, type PinSolution, type Point, type TypedQuestion, type WordSolution, type ZoneSolution } from './questionTypes';
@@ -264,6 +264,7 @@ export async function unblur(userId: string, day: PlayDay | null): Promise<Unblu
 	if (day.opensAt > now || now >= endOf(s)) return { ok: false, status: 403, error: 'Cette case n’est pas jouable.' };
 	const q = await loadQuestion(day.questionId);
 	if (!STAGED_TYPES.includes(q.type)) return { ok: false, status: 400, error: 'Pas de photo à dévoiler ici.' };
+	const last = stagePoints(q.config).length - 1;
 	const [done] = await db
 		.select({ n: count() })
 		.from(answers)
@@ -272,7 +273,7 @@ export async function unblur(userId: string, day: PlayDay | null): Promise<Unblu
 	const [r] = await db
 		.insert(reveals)
 		.values({ userId, questionId: q.id, stage: 1 })
-		.onConflictDoUpdate({ target: [reveals.userId, reveals.questionId], set: { stage: sql`least(${reveals.stage} + 1, ${LAST_STAGE})` } })
+		.onConflictDoUpdate({ target: [reveals.userId, reveals.questionId], set: { stage: sql`least(${reveals.stage} + 1, ${last})` } })
 		.returning({ stage: reveals.stage });
 	return { ok: true, stage: r.stage };
 }
@@ -392,8 +393,9 @@ export async function submitAnswer(
 	if (STAGED_TYPES.includes(q.type)) {
 		// Photo défloutée ou dézoomée : une bonne réponse rapporte moins. Niveau lu en base (jamais celui du client),
 		// sauf en aperçu admin où rien n'est enregistré et où la page envoie le niveau affiché.
-		const stage = opts.dryRun ? Math.min(LAST_STAGE, Math.max(0, Number(fd.get('stage')) || 0)) : await revealStage(user.id, q.id);
-		score *= BLUR_MULTIPLIERS[stage];
+		const mult = stagePoints(q.config);
+		const stage = Math.min(mult.length - 1, Math.max(0, opts.dryRun ? Number(fd.get('stage')) || 0 : await revealStage(user.id, q.id)));
+		score *= mult[stage];
 		value = { ...(value as object | null), stage };
 	}
 	// Aperçu d'une case pas encore ouverte : on simule une réponse à la seconde d'ouverture.

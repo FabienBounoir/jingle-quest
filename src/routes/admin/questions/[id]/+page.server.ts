@@ -7,7 +7,7 @@ import { getSettings } from '$lib/server/settings';
 import { localParts } from '$lib/server/tz';
 import { MAX_IMAGE_BYTES } from '$lib/server/upload';
 import { sanitizeImage } from '$lib/server/images';
-import { BadAnswer, parseAdmin, parsePoint, sameShuffledQuestion, type TypedQuestion } from '$lib/server/questionTypes';
+import { BadAnswer, parseAdmin, parsePoint, parseZoomSteps, sameShuffledQuestion, type TypedQuestion } from '$lib/server/questionTypes';
 import { IMAGE_TYPES, QUESTION_TYPES, STAGED_TYPES, type QuestionType } from '$lib/server/db';
 import { answerKind } from '$lib/qtypes';
 
@@ -108,9 +108,12 @@ export const actions: Actions = {
 			try {
 				if (STAGED_TYPES.includes(type)) {
 					const center = type === 'zoom' ? parsePoint(fd, 'Zoom') : {}; // point de départ du zoom
+					// Crans du zoom : stockés seulement s'ils diffèrent du défaut (les anciennes questions gardent config {}).
+					const zoomSteps = type === 'zoom' ? parseZoomSteps(fd) : null;
+					const config = { ...(onImage2 && { answer: kind }), ...(zoomSteps && { zoomSteps }) };
 					typed = !onImage2
-						? { config: {}, solution: center }
-						: { config: { answer: kind }, solution: { ...center, target: parseAdmin(kind as TypedQuestion, kind === 'pin' ? targetForm(fd) : fd).solution } };
+						? { config, solution: center }
+						: { config, solution: { ...center, target: parseAdmin(kind as TypedQuestion, kind === 'pin' ? targetForm(fd) : fd).solution } };
 				} else if (kind !== 'list') typed = parseAdmin(kind, fd);
 			} catch (e) {
 				if (e instanceof BadAnswer) throw new BadInput(e.message);

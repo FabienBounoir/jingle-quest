@@ -9,7 +9,7 @@
 	import WordInput from '$lib/components/answers/WordInput.svelte';
 	import AnagramInput from '$lib/components/answers/AnagramInput.svelte';
 	import BlurImage from '$lib/components/BlurImage.svelte';
-	import { BLUR_MULTIPLIERS } from '$lib/blur';
+	import { stagePoints } from '$lib/blur';
 	import { WORD_POINTS } from '$lib/word';
 	import { serverClock } from '$lib/clock.svelte';
 	import { dayLabel } from '$lib/dates';
@@ -44,7 +44,8 @@
 	// Borné à la durée du bonus : en aperçu, la case « ouvre » plus tard et le bonus est encore entier.
 	const bonusLeft = $derived(data.sameDay ? Math.min(data.scoring.bonusMinutes * 60_000, Math.max(0, data.bonusEndsAt - clock.now)) : 0);
 	const bonusNow = $derived(Math.round(data.scoring.bonusMax * (bonusLeft / (data.scoring.bonusMinutes * 60_000))));
-	const blurFactor = $derived(staged ? BLUR_MULTIPLIERS[blurStage] : q.type === 'word' ? (WORD_POINTS[guesses.length] ?? 0) : 1);
+	const stagePts = $derived(stagePoints(q.config));
+	const blurFactor = $derived(staged ? stagePts[Math.min(blurStage, stagePts.length - 1)] : q.type === 'word' ? (WORD_POINTS[guesses.length] ?? 0) : 1);
 	const potential = $derived(Math.round(blurFactor * (data.fullPoints ? data.scoring.pointsCorrect + bonusNow : data.scoring.pointsCatchup)));
 	const dry = $derived(form && 'result' in form && form.result?.dryRun ? form.result : null);
 	const rank = $derived(form && 'result' in form ? form.result?.rank : null);
@@ -71,7 +72,7 @@
 	<section class="card main" aria-labelledby="q">
 		<!-- Zone : l'image EST le champ de réponse (ou le support du résultat), on ne l'affiche pas deux fois. -->
 		{#if staged && q.hasImage}
-			<BlurImage id={q.id} bind:stage={blurStage} canUnblur={!data.myAnswer && !data.ended} preview={data.preview} zoom={q.type === 'zoom'} />
+			<BlurImage id={q.id} bind:stage={blurStage} canUnblur={!data.myAnswer && !data.ended} preview={data.preview} zoom={q.type === 'zoom'} points={stagePts} />
 		{/if}
 		<!-- 2e image (ex. l'objet à retrouver sur le plan) : à côté de la 1re, ou seule si la 1re sert de champ de réponse. -->
 		{#if (q.hasImage && !onImage && !staged) || (q.hasImage2 && !onImage2)}
