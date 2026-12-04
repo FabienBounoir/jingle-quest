@@ -7,7 +7,7 @@ import { isValidTimeZone, localParts, zonedTime } from './tz';
 import { FULL_POINTS_DAYS_MAX } from './game';
 import { MAX_IMAGE_BYTES, MAX_LABEL, sniffImage } from './upload';
 import { sanitizeImage } from './images';
-import { parseAdmin, parsePoint, type TypedQuestion } from './questionTypes';
+import { parseAdmin, parsePoint, parseZoomSteps, type TypedQuestion } from './questionTypes';
 import { IMAGE_TYPES, LIST_TYPES, QUESTION_TYPES, type QuestionType } from './db/schema';
 import { answerKind } from '$lib/qtypes';
 
@@ -212,21 +212,26 @@ export function parseExport(raw: unknown) {
 				throw new ImportError(`${where} : bonnes réponses absentes de la liste « ${q.list} ».`);
 			if (kind !== 'list' && !img2) throw new ImportError(`${where} : la réponse se clique sur la 2e image, absente du fichier.`);
 			let solution: object = {};
+			let config: object = {};
 			if (type === 'zoom') {
 				const p = (q.solution ?? {}) as { x?: unknown; y?: unknown };
+				const zs = (q.config as { zoomSteps?: unknown } | null)?.zoomSteps;
 				const fd = new FormData();
 				fd.append('px', String(p.x ?? ''));
 				fd.append('py', String(p.y ?? ''));
+				if (Array.isArray(zs)) for (const v of zs.slice(0, -1)) fd.append('zoomStep', String(Number(v) * 100));
 				try {
 					solution = parsePoint(fd, 'Zoom');
+					const zoomSteps = parseZoomSteps(fd);
+					if (zoomSteps) config = { zoomSteps };
 				} catch (e) {
 					throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'point invalide'}`);
 				}
 			}
-			if (kind === 'list') return { type, text: q.text, list: q.list, correct: q.correct, config: {}, solution, day: q.day, image: img, image2: img2 };
+			if (kind === 'list') return { type, text: q.text, list: q.list, correct: q.correct, config, solution, day: q.day, image: img, image2: img2 };
 			try {
 				const target = parseAdmin(kind as TypedQuestion, typedForm(kind as TypedQuestion, {}, (q.solution as { target?: unknown } | null)?.target)).solution;
-				return { type, text: q.text, list: null, correct: [], config: { answer: kind }, solution: { ...solution, target }, day: q.day, image: img, image2: img2 };
+				return { type, text: q.text, list: null, correct: [], config: { ...config, answer: kind }, solution: { ...solution, target }, day: q.day, image: img, image2: img2 };
 			} catch (e) {
 				throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'cible invalide'}`);
 			}

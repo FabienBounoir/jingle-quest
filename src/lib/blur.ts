@@ -25,3 +25,23 @@ export const LAST_STAGE = BLUR_STAGES - 1;
  * nombre de niveaux et mêmes points que la photo floue ; l'image entière n'apparaît qu'au dernier.
  */
 export const ZOOM_CROPS = [0.06, 0.08, 0.1, 0.13, 0.17, 0.22, 0.3, 0.4, 0.55, 0.75, 1] as const;
+
+/**
+ * Part visible au niveau `stage`. Les crans sont réglables par question (`config.zoomSteps`, un par niveau,
+ * le dernier = image entière) ; sans réglage, le barème ci-dessus.
+ */
+export const zoomCrop = (stage: number, steps?: readonly number[]): number => steps?.[stage] ?? ZOOM_CROPS[stage];
+
+/** Nombre de crans réglables (le dernier, l'image entière, s'ajoute) : de 1 à 10, donc 2 à 11 niveaux. */
+export const ZOOM_STEPS_MIN = 1;
+export const ZOOM_STEPS_MAX = ZOOM_CROPS.length - 1;
+
+/**
+ * Part des points à chaque niveau d'une question. Photo floue, zoom par défaut : le barème. Zoom avec moins
+ * de crans : les mêmes bornes (100 % → 20 %), en sautant des niveaux du barème.
+ */
+export function stagePoints(config: unknown): readonly number[] {
+	const steps = (config as { zoomSteps?: readonly number[] } | null)?.zoomSteps;
+	if (!steps || steps.length === BLUR_STAGES) return BLUR_MULTIPLIERS;
+	return steps.map((_, i) => BLUR_MULTIPLIERS[Math.round((i * LAST_STAGE) / (steps.length - 1))]);
+}

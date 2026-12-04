@@ -8,6 +8,7 @@ import { randomInt } from 'node:crypto';
 import { fold } from '$lib/text';
 import { ANAGRAM_MAX, ANAGRAM_MIN, WORD_MAX, WORD_MIN, WORD_POINTS, WORD_TRIES, normalizeWord } from '$lib/word';
 import type { QuestionType } from './db/schema';
+import { ZOOM_CROPS, ZOOM_STEPS_MAX, ZOOM_STEPS_MIN } from '$lib/blur';
 
 export class BadAnswer extends Error {}
 
@@ -94,6 +95,20 @@ export function parsePoint(fd: FormData, what: string): Point {
 	const [x, y] = [num(fd.get('px')), num(fd.get('py'))];
 	if (![x, y].every((v) => v >= 0 && v <= 1)) throw new BadAnswer(`${what} : clique sur l’image pour placer le point.`);
 	return { x, y };
+}
+
+/**
+ * Crans du zoom saisis en % (champs `zoomStep`, un par niveau sauf le dernier, toujours l'image entière)
+ * → fractions. null = le barème par défaut (rien de saisi, ou identique).
+ */
+export function parseZoomSteps(fd: FormData): number[] | null {
+	const raw = fd.getAll('zoomStep').map((v) => String(v).trim());
+	if (raw.every((v) => v === '')) return null;
+	if (raw.length < ZOOM_STEPS_MIN || raw.length > ZOOM_STEPS_MAX) throw new BadAnswer(`Zoom : de ${ZOOM_STEPS_MIN} à ${ZOOM_STEPS_MAX} crans avant l'image entière.`);
+	const steps = [...raw.map((v) => Math.round(num(v) * 10) / 1000), 1];
+	if (!steps.every((v, i) => v >= 0.01 && v <= 1 && (i === 0 || v > steps[i - 1])))
+		throw new BadAnswer('Zoom : chaque cran entre 1 et 99 %, et plus grand que le précédent (on dézoome).');
+	return steps.length === ZOOM_CROPS.length && steps.every((v, i) => v === ZOOM_CROPS[i]) ? null : steps;
 }
 
 export function parseAdmin(type: TypedQuestion, fd: FormData): { config: object; solution: object } {

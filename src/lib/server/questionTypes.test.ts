@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BadAnswer, answerText, numberScore, parseAdmin, sameShuffledQuestion, scoreAnswer, shuffledOrder, solutionText, type MatchConfig, type MatchSolution, type OrderConfig, type OrderSolution } from './questionTypes';
+import { BadAnswer, answerText, numberScore, parseAdmin, parseZoomSteps, sameShuffledQuestion, scoreAnswer, shuffledOrder, solutionText, type MatchConfig, type MatchSolution, type OrderConfig, type OrderSolution } from './questionTypes';
 
 const form = (entries: [string, string][]) => {
 	const fd = new FormData();
@@ -192,5 +192,30 @@ describe('answerText sans valeur enregistrée', () => {
 		expect(answerText('choice', { options: ['A', 'B'] }, null)).toBe('?');
 		expect(answerText('order', { items: ['a'] }, null)).toBe('');
 		expect(answerText('number', { unit: 'kg' }, undefined)).toBe('0 kg');
+	});
+});
+
+describe('parseZoomSteps', () => {
+	const form = (vals: string[]) => {
+		const fd = new FormData();
+		for (const v of vals) fd.append('zoomStep', v);
+		return fd;
+	};
+	it('null si vide ou identique au défaut, sinon les crans en fractions avec l’image entière au bout', () => {
+		expect(parseZoomSteps(new FormData())).toBeNull();
+		expect(parseZoomSteps(form(['6', '8', '10', '13', '17', '22', '30', '40', '55', '75']))).toBeNull();
+		expect(parseZoomSteps(form(['20', '25', '30', '35', '40', '50', '60', '70', '80', '90']))).toEqual([0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]);
+	});
+	it('refuse des crans qui ne dézooment pas, ou trop de crans', () => {
+		expect(() => parseZoomSteps(form(['20', '15', '30', '35', '40', '50', '60', '70', '80', '90']))).toThrow(BadAnswer);
+		expect(() => parseZoomSteps(form(['5', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55']))).toThrow(BadAnswer); // 11 crans + l'image entière : trop
+	});
+});
+
+describe('parseZoomSteps (nombre)', () => {
+	it('accepte moins de crans', () => {
+		const fd = new FormData();
+		for (const v of ['15', '40']) fd.append('zoomStep', v);
+		expect(parseZoomSteps(fd)).toEqual([0.15, 0.4, 1]);
 	});
 });

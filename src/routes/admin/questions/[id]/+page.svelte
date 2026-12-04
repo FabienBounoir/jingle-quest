@@ -6,6 +6,7 @@
 	import PointEditor from '$lib/components/PointEditor.svelte';
 	import { ANAGRAM_MAX, ANAGRAM_MIN, WORD_MAX, WORD_MIN, WORD_POINTS } from '$lib/word';
 	import { dayLabel } from '$lib/dates';
+	import { ZOOM_CROPS, ZOOM_STEPS_MAX, ZOOM_STEPS_MIN, stagePoints } from '$lib/blur';
 	let { data, form } = $props();
 
 	const TYPES = [
@@ -33,7 +34,7 @@
 	let filter = $state('');
 
 	// Autres types : état initialisé depuis la config et la solution enregistrées.
-	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin' };
+	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin'; zoomSteps?: number[] };
 	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string; target?: Sol };
 	// svelte-ignore state_referenced_locally
 	const cfg0 = (data.question?.config ?? {}) as Cfg;
@@ -53,6 +54,11 @@
 	let matchRight = $state(pad(cfg0.left && cfg0.right && sol0.pairs ? cfg0.left.map((_, i) => cfg0.right![sol0.pairs![i]]) : [], 5));
 	// Photo floue, zoom : réponse dans une liste, ou clic sur la 2e image (cible rangée dans solution.target).
 	let answer = $state<'list' | 'zone' | 'pin'>(cfg0.answer ?? 'list');
+	// Zoom : part de la largeur visible à chaque cran, en % (le dernier, l'image entière, n'est pas réglable).
+	let zoomSteps = $state((cfg0.zoomSteps ?? ZOOM_CROPS).slice(0, -1).map((v) => Math.round(v * 1000) / 10));
+	// Points de chaque niveau avec ce nombre de crans (+1 : l'image entière).
+	const zoomPts = $derived(stagePoints({ zoomSteps: [...zoomSteps, 100] }));
+	const pts = (i: number) => Math.round(zoomPts[i] * 100);
 	const zsol = sol0.target ?? sol0;
 	let zone = $state(zsol.x !== undefined && zsol.w !== undefined ? { x: zsol.x, y: zsol.y!, w: zsol.w!, h: zsol.h! } : null);
 	// Zoom (point de départ) et viser juste (cible) : un point sur l'image.
@@ -193,7 +199,24 @@
 				<div class="field">
 					<span>point de départ du zoom</span>
 					<PointEditor src={imageSrc} bind:point disabled={locked} hint="Clique sur le détail à montrer en très gros plan au départ." />
-					<p class="muted">Le joueur voit d'abord 6 % de l'image autour de ce point, puis dézoome en 11 niveaux (même barème que la photo floue : 100 → … → 20 %, image entière au dernier).</p>
+					<fieldset class="zoom-steps">
+						<legend>crans du zoom : % de la largeur visible à chaque niveau</legend>
+						<div class="steps">
+							{#each zoomSteps as _, i (i)}
+								<label class="step">
+									<span class="muted">n° {i + 1} · {pts(i)} pts %</span>
+									<input type="number" name="zoomStep" bind:value={zoomSteps[i]} min="1" max="99" step="0.5" readonly={locked} aria-label="Cran {i + 1} : % visible" />
+								</label>
+							{/each}
+							<span class="step"><span class="muted">n° {zoomSteps.length + 1} · {pts(zoomSteps.length)} pts %</span><strong>100 %</strong></span>
+						</div>
+					</fieldset>
+					<div class="row">
+						<button type="button" class="btn small secondary" disabled={locked || zoomSteps.length <= ZOOM_STEPS_MIN} onclick={() => (zoomSteps = zoomSteps.slice(0, -1))}>− un cran</button>
+						<button type="button" class="btn small secondary" disabled={locked || zoomSteps.length >= ZOOM_STEPS_MAX} onclick={() => (zoomSteps = [...zoomSteps, Math.min(99, Math.round(((zoomSteps.at(-1) ?? 0) + 100) / 2))])}>+ un cran</button>
+						<button type="button" class="btn small secondary" disabled={locked} onclick={() => (zoomSteps = ZOOM_CROPS.slice(0, -1).map((v) => v * 100))}>Remettre par défaut</button>
+					</div>
+					<p class="muted">Petit = très zoomé. Chaque cran doit montrer plus que le précédent ; le dernier montre l'image entière. {zoomSteps.length + 1} niveaux : les points vont de 100 % au 1er à 20 % au dernier.</p>
 				</div>
 			{/if}
 			{#if listLike}
@@ -371,5 +394,10 @@
 	.opt-row input[type='radio'] { width: 24px; height: 24px; flex: none; accent-color: var(--green-dark); }
 	.pair span { font: 700 18px var(--font-title); }
 	.rank { width: 32px; height: 32px; flex: none; border: 3px solid var(--ink); border-radius: 50%; background: var(--gold); display: flex; align-items: center; justify-content: center; font: 700 15px var(--font-title); }
+	.zoom-steps { border: 0; margin: 0; padding: 0; }
+	.zoom-steps legend { padding: 0; margin-bottom: 6px; }
+	.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+	.step { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+	.step strong { padding: 8px 0; }
 	.danger-zone { justify-content: space-between; padding: 14px 20px; }
 </style>

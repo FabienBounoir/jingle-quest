@@ -3,25 +3,27 @@
 	// niveau baisse ses points max. Le niveau
 	// vit en base (action ?/unblur) ; en aperçu admin il reste local et rien n'est enregistré.
 	import { enhance } from '$app/forms';
-	import { BLUR_MULTIPLIERS, LAST_STAGE } from '$lib/blur';
+	import { BLUR_MULTIPLIERS } from '$lib/blur';
 	let {
 		id,
 		stage = $bindable(0),
 		canUnblur,
 		preview,
-		zoom = false
-	}: { id: number; stage?: number; canUnblur: boolean; preview: boolean; zoom?: boolean } = $props();
+		zoom = false,
+		points = BLUR_MULTIPLIERS
+	}: { id: number; stage?: number; canUnblur: boolean; preview: boolean; zoom?: boolean; points?: readonly number[] } = $props();
+	const LAST_STAGE = $derived(points.length - 1);
 	const verb = $derived(zoom ? 'Dézoomer' : 'Déflouter');
 
 	let busy = $state(false);
-	const pct = (s: number) => Math.round(BLUR_MULTIPLIERS[s] * 100);
+	const pct = (s: number) => Math.round(points[s] * 100);
 	const next = $derived(Math.min(stage + 1, LAST_STAGE));
 </script>
 
 <div class="blur">
 	<img src="/img/q/{id}?stage={stage}" class:pixel={!zoom} alt="Visuel de la question, {zoom ? 'zoomé' : 'flouté'} au niveau {stage + 1} sur {LAST_STAGE + 1}" />
 	<p class="caption">
-		<span class="dots" aria-hidden="true">{#each BLUR_MULTIPLIERS as _, i (i)}<i class:on={i <= stage}></i>{/each}</span>
+		<span class="dots" aria-hidden="true">{#each points as _, i (i)}<i class:on={i <= stage}></i>{/each}</span>
 		<span>points max : <strong>{pct(stage)} %</strong></span>
 	</p>
 

@@ -2,7 +2,7 @@
 // (table reveals). Un flou CSS ne protégerait rien (l'image nette serait téléchargeable) : ici le
 // navigateur ne reçoit jamais qu'une version déjà dégradée.
 import sharp from 'sharp';
-import { BLUR_LEVELS, ZOOM_CROPS } from '$lib/blur';
+import { BLUR_LEVELS, zoomCrop } from '$lib/blur';
 
 const MAX_WIDTH = 900; // inutile de pixelliser plus grand que ce qu'affiche un écran
 
@@ -36,7 +36,7 @@ export function pixelated(questionId: number, stage: number, original: Buffer): 
  * Zoom mystère : recadrage de l'étape `stage` autour de `center` (fractions de l'image), agrandi à la
  * taille d'affichage. Le cadre reste dans l'image (on le décale au bord plutôt que de le couper).
  */
-export function zoomed(questionId: number, stage: number, original: Buffer, center: { x: number; y: number }): Promise<Buffer> {
+export function zoomed(questionId: number, stage: number, original: Buffer, center: { x: number; y: number }, steps?: readonly number[]): Promise<Buffer> {
 	const key = `z${questionId}:${stage}`;
 	let p = cache.get(key);
 	if (!p) {
@@ -44,7 +44,7 @@ export function zoomed(questionId: number, stage: number, original: Buffer, cent
 			// Rotation EXIF appliquée d'abord : le centre a été choisi sur l'image telle qu'affichée.
 			const { data, info } = await sharp(original, { failOn: 'error' }).rotate().toBuffer({ resolveWithObject: true });
 			const { width: W, height: H } = info;
-			const f = ZOOM_CROPS[stage];
+			const f = zoomCrop(stage, steps);
 			const cw = Math.max(1, Math.round(W * f));
 			const ch = Math.max(1, Math.round(H * f));
 			const clamp = (v: number, max: number) => Math.min(max, Math.max(0, Math.round(v)));
