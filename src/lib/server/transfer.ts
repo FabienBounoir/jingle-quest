@@ -46,6 +46,8 @@ export type ExportFile = {
 		image: Image | null;
 		/** Absente des exports d'avant la 2e image. */
 		image2?: Image | null;
+		/** Absent des exports d'avant l'entraînement. */
+		practice?: boolean;
 	}[];
 	days: { date: string; time: string; excluded: boolean; noBonus?: boolean; fullPointsDays?: number }[];
 };
@@ -90,7 +92,8 @@ export async function exportData(): Promise<ExportFile> {
 			correct: qa.filter((a) => a.questionId === q.id).map((a) => label.get(a.itemId)!),
 			day: dayOf.get(q.id) ?? null,
 			image: img(q.image, q.imageMime),
-			image2: img(q.image2, q.image2Mime)
+			image2: img(q.image2, q.image2Mime),
+			practice: q.practice
 		})),
 		days: ds.map((d) => ({ date: d.date, time: localParts(d.opensAt, s.timezone).time, excluded: d.excluded, noBonus: d.noBonus, fullPointsDays: d.fullPointsDays }))
 	};
@@ -248,7 +251,7 @@ export function parseExport(raw: unknown) {
 	return {
 		settings: { ...s, endsAt: s.endsAt ? new Date(s.endsAt) : null, logo: image(s.logo, 'Logo') },
 		lists: [...lists].map(([name, items]) => ({ name, items: [...items] })),
-		questions: qs,
+		questions: qs.map((q, i) => ({ ...q, practice: f.questions![i].practice === true })),
 		days: f.days
 	};
 }
@@ -297,6 +300,7 @@ export async function importData(raw: unknown): Promise<{ lists: number; questio
 				.insert(questions)
 				.values({
 					type: q.type,
+					practice: q.practice,
 					text: q.text,
 					listId: q.list ? listIds.get(q.list)! : null,
 					config: q.config,

@@ -1,16 +1,22 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { atFullPoints, bonusAt, endOf, isSameDay, scoringOf } from '$lib/server/game';
-import { answeredCount, getDay, getDays, previewDay, getQuestion, getStandings, guessWord, myAnswerText, reveal, revealStage, submitAnswer, unblur, userAnswers, wordGuesses } from '$lib/server/play';
+import { answeredCount, getDay, getDays, previewDay, getQuestion, getStandings, guessWord, myAnswerText, practiceDay, reveal, revealStage, submitAnswer, unblur, userAnswers, wordGuesses, type AnswerResult, type PlayDay } from '$lib/server/play';
 import { STAGED_TYPES } from '$lib/server/db';
 import { getSettings } from '$lib/server/settings';
 
-/** /jour/apercu-12 : aperçu admin de la quête 12, rattachée à un jour ou non (cf. previewDay). */
+/** /jour/entrainement-12 : quête d'entraînement, pour tout le monde, sans points.
+ *  /jour/apercu-12 : aperçu admin de la quête 12, rattachée à un jour ou non (cf. previewDay). */
 const dayFor = (param: string, isAdmin: boolean) => {
+	const p = /^entrainement-(\d+)$/.exec(param);
+	if (p) return practiceDay(Number(p[1]));
 	const m = /^apercu-(\d+)$/.exec(param);
 	if (m) return isAdmin ? previewDay(Number(m[1])) : Promise.resolve(null);
 	return getDay(param);
 };
+
+/** Rien n'est écrit : entraînement, ou aperçu admin d'une case pas encore ouverte. */
+const isDryRun = (param: string, day: PlayDay | null, isAdmin: boolean) => !!day && day.opensAt > new Date() && (isAdmin || param.startsWith('entrainement-'));
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const day = await dayFor(params.date, locals.isAdmin);
@@ -18,11 +24,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const now = new Date();
 	// Avant l'heure : les joueurs attendent, les admins voient un aperçu (réponse testée, jamais enregistrée).
 	const preview = day.opensAt > now;
-	if (preview && !locals.isAdmin) redirect(303, '/attente');
+	const practice = params.date.startsWith('entrainement-');
+	if (preview && !practice && !locals.isAdmin) redirect(303, '/attente');
 
 	const s = await getSettings();
 	const end = endOf(s);
-	const ended = now >= end;
+	const ended = !practice && now >= end;
 	const [q, mine, answered, allDays] = await Promise.all([getQuestion(day.questionId), userAnswers(locals.user!.id), answeredCount(day.questionId), getDays()]);
 	// En aperçu, on ignore une éventuelle vraie réponse de l'admin : il teste comme un nouveau joueur.
 	const a = preview ? undefined : mine.find((x) => x.questionId === day.questionId);
@@ -54,6 +61,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		reveal: ended ? await reveal(day.questionId) : null,
 		ended,
 		preview,
+		practice,
 		sameDay,
 		fullPoints,
 		answered,
@@ -65,21 +73,33 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	};
 };
 
+/** Résultat renvoyé au navigateur. Entraînement : avec la réponse donnée et la solution, pour corriger. */
+async function resultOf(param: string, questionId: number, a: Extract<AnswerResult, { ok: true }>, rank: number | null) {
+	const { score, correct, points, dryRun } = a;
+	const practice = param.startsWith('entrainement-')
+		? {
+				myAnswer: { text: await myAnswerText(await getQuestion(questionId), a), value: a.value, score, isCorrect: correct, points: 0 },
+				reveal: await reveal(questionId)
+			}
+		: null;
+	return { score, correct, points, dryRun, rank, practice };
+}
+
 export const actions: Actions = {
 	answer: async ({ request, params, locals }) => {
 		const fd = await request.formData();
 		const day = await dayFor(params.date, locals.isAdmin);
-		const dryRun = locals.isAdmin && !!day && day.opensAt > new Date();
+		const dryRun = isDryRun(params.date, day, locals.isAdmin);
 		const res = await submitAnswer(locals.user!, day, fd, { dryRun });
 		if (!res.ok) return fail(res.status, { error: res.error });
 		const me = dryRun ? undefined : (await getStandings()).find((x) => x.userId === locals.user!.id);
-		return { result: { score: res.score, correct: res.correct, points: res.points, dryRun: res.dryRun, rank: me?.rank ?? null } };
+		return { result: await resultOf(params.date, day!.questionId!, res, me?.rank ?? null) };
 	},
 
 	guess: async ({ request, params, locals }) => {
 		const fd = await request.formData();
 		const day = await dayFor(params.date, locals.isAdmin);
-		const dryRun = locals.isAdmin && !!day && day.opensAt > new Date();
+		const dryRun = isDryRun(params.date, day, locals.isAdmin);
 		const res = await guessWord(locals.user!, day, fd, { dryRun });
 		if (!res.ok) return fail(res.status, { error: res.error });
 		const a = res.answer;
@@ -87,7 +107,7 @@ export const actions: Actions = {
 		const me = a && !dryRun ? (await getStandings()).find((x) => x.userId === locals.user!.id) : undefined;
 		return {
 			guesses: res.guesses,
-			result: a?.ok ? { score: a.score, correct: a.correct, points: a.points, dryRun: a.dryRun, rank: me?.rank ?? null } : undefined
+			result: a?.ok ? await resultOf(params.date, day!.questionId!, a, me?.rank ?? null) : undefined
 		};
 	},
 

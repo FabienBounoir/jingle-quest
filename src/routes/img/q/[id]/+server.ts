@@ -25,14 +25,18 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 			type: questions.type,
 			solution: questions.solution,
 			config: questions.config,
-			opensAt: days.opensAt
+			opensAt: days.opensAt,
+			day: days.date,
+			practice: questions.practice
 		})
 		.from(questions)
 		.leftJoin(days, eq(days.questionId, questions.id))
 		.where(eq(questions.id, id));
 	if (!q?.image || !q.mime) error(404);
 	const now = Date.now();
-	const open = q.opensAt !== null && q.opensAt.getTime() <= now;
+	// Entraînement (cochée et sans jour) : visible de tous, au niveau demandé par la page.
+	const practice = q.practice && q.day === null;
+	const open = practice || (q.opensAt !== null && q.opensAt.getTime() <= now);
 	if (!locals.isAdmin && !open) error(404);
 
 	// Un admin voit l'original (éditeur), sauf sur la page joueur (?stage) où il voit ce que voient les joueurs.
@@ -42,8 +46,8 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		const ended = now >= endOf(s).getTime();
 		// Aperçu admin avant l'ouverture : niveau choisi dans la page (rien n'est enregistré). Sinon, la base.
 		const last = stagePoints(q.config).length - 1;
-		const previewStage = locals.isAdmin && !open ? Math.max(0, Number(url.searchParams.get('stage')) || 0) : null;
-		const stage = ended ? last : Math.min(last, previewStage ?? (await revealStage(locals.user!.id, id)));
+		const previewStage = practice || (locals.isAdmin && !open) ? Math.max(0, Number(url.searchParams.get('stage')) || 0) : null;
+		const stage = ended && !practice ? last : Math.min(last, previewStage ?? (await revealStage(locals.user!.id, id)));
 		if (stage < last) {
 			const img = q.type === 'zoom' ? await zoomed(id, stage, q.image, q.solution as Point, (q.config as { zoomSteps?: number[] }).zoomSteps) : await pixelated(id, stage, q.image);
 			return new Response(new Uint8Array(img), {

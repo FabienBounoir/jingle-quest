@@ -1,0 +1,1 @@
+ALTER TABLE "questions" ADD COLUMN "practice" boolean DEFAULT false NOT NULL;

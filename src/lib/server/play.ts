@@ -1,5 +1,5 @@
 // Accès base côté joueur : calendrier, question, soumission, classement. Règles pures dans game.ts.
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { answerLists, answers, days, db, listItems, questionAnswers, questions, reveals, users } from '$lib/server/db';
 import { stagePoints } from '$lib/blur';
 import { atFullPoints, cellState, endOf, isSameDay, points, recap, scoringOf, type CellState } from './game';
@@ -128,6 +128,28 @@ export async function previewDay(questionId: number): Promise<PlayDay | null> {
 	if (!q) return null;
 	const s = await getSettings();
 	return { date: localParts(new Date(), s.timezone).date, opensAt: new Date(Date.now() + 86_400_000), questionId: q.id, excluded: false, noBonus: q.noBonus ?? false, fullPointsDays: q.fullPointsDays ?? 0 };
+}
+
+/** Entraînement : cochée par l'admin ET sans jour, une quête du calendrier n'y apparaît jamais. */
+const isPractice = and(eq(questions.practice, true), isNull(days.date));
+
+export async function practiceQuestions() {
+	return db
+		.select({ id: questions.id, type: questions.type, text: questions.text })
+		.from(questions)
+		.leftJoin(days, eq(days.questionId, questions.id))
+		.where(isPractice)
+		.orderBy(asc(questions.id));
+}
+
+/** Case fictive d'une question d'entraînement : mêmes règles que l'aperçu (rien n'est enregistré). */
+export async function practiceDay(questionId: number): Promise<PlayDay | null> {
+	const [q] = await db
+		.select({ id: questions.id })
+		.from(questions)
+		.leftJoin(days, eq(days.questionId, questions.id))
+		.where(and(eq(questions.id, questionId), isPractice));
+	return q ? previewDay(q.id) : null;
 }
 
 export async function userAnswers(userId: string) {
@@ -344,7 +366,7 @@ function wordForm(guesses: string[]) {
 // ---------- Soumission ----------
 
 export type AnswerResult =
-	| { ok: true; score: number; correct: boolean; points: number; dryRun: boolean }
+	| { ok: true; score: number; correct: boolean; points: number; dryRun: boolean; itemId: number | null; value: unknown }
 	| { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 /**
@@ -403,7 +425,7 @@ export async function submitAnswer(
 	// Colonne integer : au-delà de ~24,8 jours (rattrapage très tardif), l'insertion échouait. On borne.
 	const elapsedMs = early ? 0 : Math.min(2_147_483_647, now.getTime() - day.opensAt.getTime());
 	const pts = points(score, early || atFullPoints(day, now, s.timezone), elapsedMs, scoringOf(s, day));
-	if (opts.dryRun) return { ok: true, score, correct, points: pts, dryRun: true };
+	if (opts.dryRun) return { ok: true, score, correct, points: pts, dryRun: true, itemId, value };
 
 	// La clé primaire (user, question) EST la règle « une seule tentative » : pas de course possible.
 	const inserted = await db
@@ -413,7 +435,7 @@ export async function submitAnswer(
 		.returning({ points: answers.points });
 	if (inserted.length === 0) return { ok: false, status: 409, error: 'Tu as déjà répondu à cette quête.' };
 	onAnswer({ userId: user.id, name: user.displayName, questionId: q.id, points: pts, correct, elapsedMs });
-	return { ok: true, score, correct, points: pts, dryRun: false };
+	return { ok: true, score, correct, points: pts, dryRun: false, itemId, value };
 }
 
 async function storedGuesses(userId: string, questionId: number): Promise<string[]> {

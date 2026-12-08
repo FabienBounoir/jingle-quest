@@ -101,7 +101,9 @@ export const questions = pgTable(
 		/** Ce que voit le joueur (propositions du QCM, éléments mélangés, unité…). Cf. questionTypes.ts. */
 		config: jsonb('config').notNull().default({}),
 		/** La solution des types hors « list » (zoom : le point de départ). Ne quitte JAMAIS le serveur avant la fin de l'événement. */
-		solution: jsonb('solution').notNull().default({})
+		solution: jsonb('solution').notNull().default({}),
+		/** Proposée à l'entraînement (sans points). Ignoré tant que la question est rattachée à un jour. */
+		practice: boolean('practice').notNull().default(false)
 	},
 	(t) => [check('questions_type', sql`${t.type} in ('list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram')`)]
 );

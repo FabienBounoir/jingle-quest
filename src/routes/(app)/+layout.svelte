@@ -36,12 +36,13 @@
 	let dismissed = $state(0);
 	const me = $derived(live.me !== undefined ? (live.me ?? { points: 0, rank: null }) : data.me);
 	const path = $derived(page.url.pathname);
-	const tabs = [
+	const tabs = $derived([
 		{ href: '/', label: 'Calendrier', icon: 'gift' },
 		{ href: '/classement', label: 'Classement', icon: 'podium' },
 		{ href: '/mes-reponses', label: 'Réponses', icon: 'list' },
-		{ href: '/attente', label: 'Prochaine', icon: 'clock' }
-	];
+		{ href: '/attente', label: 'Prochaine', icon: 'clock' },
+		...(data.hasPractice ? [{ href: '/entrainement', label: 'S’exercer', icon: 'target' }] : [])
+	]);
 	const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
 </script>
 
@@ -58,6 +59,7 @@
 		<a href="/" class="btn small {isCurrent('/') ? '' : 'secondary'}" aria-current={isCurrent('/') ? 'page' : undefined}>Calendrier</a>
 		<a href="/classement" class="btn small {isCurrent('/classement') ? '' : 'secondary'}" aria-current={isCurrent('/classement') ? 'page' : undefined}>Classement</a>
 		<a href="/mes-reponses" class="btn small {isCurrent('/mes-reponses') ? '' : 'secondary'}" aria-current={isCurrent('/mes-reponses') ? 'page' : undefined}>Mes réponses</a>
+		{#if data.hasPractice}<a href="/entrainement" class="btn small {isCurrent('/entrainement') ? '' : 'secondary'}" aria-current={isCurrent('/entrainement') ? 'page' : undefined}>Entraînement</a>{/if}
 		{#if data.isAdmin}<a href="/admin" class="btn small secondary">Admin</a>{/if}
 	</nav>
 	<div class="right">
@@ -91,6 +93,7 @@
 				{#if t.icon === 'gift'}<rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 13h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1" />
 				{:else if t.icon === 'podium'}<path d="M8 21V11H3v10zM15 21V5H9v16zM21 21v-7h-5v7z" />
 				{:else if t.icon === 'list'}<path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
+				{:else if t.icon === 'target'}<circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" />
 				{:else}<circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" />{/if}
 			</svg>
 			{t.label}
@@ -132,13 +135,13 @@
 		.announce { margin: 14px 14px 0; }
 		.tabbar {
 			position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom));
-			z-index: 10; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px;
+			z-index: 10; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 6px;
 			border: 3.5px solid var(--ink); border-radius: 22px; background: var(--paper); box-shadow: 0 5px 0 var(--ink);
 		}
 		.tabbar a {
 			min-height: 56px; border: 3px solid transparent; border-radius: 16px; text-decoration: none;
 			display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-			font: 600 13px var(--font-title);
+			font: 600 clamp(11px, 3.2vw, 13px) var(--font-title);
 		}
 		.tabbar a[aria-current='page'] { background: var(--gold); border-color: var(--ink); }
 		.tabbar.hidden { display: none; }

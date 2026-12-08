@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import Combobox from '$lib/components/Combobox.svelte';
 	import ChoiceInput from '$lib/components/answers/ChoiceInput.svelte';
 	import NumberInput from '$lib/components/answers/NumberInput.svelte';
@@ -34,9 +35,13 @@
 	const guesses = $derived(form && 'guesses' in form && form.guesses ? form.guesses : data.guesses);
 	const imgSrc = $derived(`/img/q/${q.id}`);
 	const answerSrc = $derived(onImage2 ? `${imgSrc}?n=2` : imgSrc);
-	const zonePoint = $derived(data.myAnswer?.value as { x: number; y: number } | null | undefined);
+	// Entraînement : la correction vient de l'action (rien en base), puis s'affiche comme une vraie réponse.
+	const corrected = $derived(form && 'result' in form ? form.result?.practice : null);
+	const myAnswer = $derived(corrected?.myAnswer ?? data.myAnswer);
+	const solution = $derived(corrected?.reveal ?? data.reveal);
+	const zonePoint = $derived(myAnswer?.value as { x: number; y: number } | null | undefined);
 	// Juste = réussi, même avec des points réduits (photo défloutée) ; points partiels = presque.
-	const verdict = $derived(!data.myAnswer ? null : data.myAnswer.isCorrect ? 'ok' : data.myAnswer.score > 0 ? 'part' : 'ko');
+	const verdict = $derived(!myAnswer ? null : myAnswer.isCorrect ? 'ok' : myAnswer.score > 0 ? 'part' : 'ko');
 	// svelte-ignore state_referenced_locally
 	let blurStage = $state(data.blurStage);
 	// svelte-ignore state_referenced_locally
@@ -54,25 +59,32 @@
 </script>
 
 <div class="quest">
-	<a href="/" class="btn secondary small back">← Calendrier</a>
+	<a href={data.practice ? '/entrainement' : '/'} class="btn secondary small back">← {data.practice ? 'Entraînement' : 'Calendrier'}</a>
 
-	<header class="head">
-		<div class="badge" aria-hidden="true"><span class="rib"></span><span class="n">{day}</span></div>
-		<div>
-			<h1 class="title-on-bg">Quête n° {data.number}</h1>
-			<p class="hand sub">{dayLabel(data.date)} · une seule chance !</p>
-		</div>
-		<span class="pill answered"><span class="dot"></span><strong>{answered}</strong> ont répondu</span>
-	</header>
+	{#if data.practice}
+		<header>
+			<h1 class="title-on-bg">Entraînement</h1>
+			<p class="hand sub">pour le plaisir, aucun point en jeu</p>
+		</header>
+	{:else}
+		<header class="head">
+			<div class="badge" aria-hidden="true"><span class="rib"></span><span class="n">{day}</span></div>
+			<div>
+				<h1 class="title-on-bg">Quête n° {data.number}</h1>
+				<p class="hand sub">{dayLabel(data.date)} · une seule chance !</p>
+			</div>
+			<span class="pill answered"><span class="dot"></span><strong>{answered}</strong> ont répondu</span>
+		</header>
 
-	{#if data.preview}
-		<p class="notice preview" role="status">Aperçu admin : tu peux tester une réponse, elle ne sera pas enregistrée.</p>
+		{#if data.preview}
+			<p class="notice preview" role="status">Aperçu admin : tu peux tester une réponse, elle ne sera pas enregistrée.</p>
+		{/if}
 	{/if}
 
 	<section class="card main" aria-labelledby="q">
 		<!-- Zone : l'image EST le champ de réponse (ou le support du résultat), on ne l'affiche pas deux fois. -->
 		{#if staged && q.hasImage}
-			<BlurImage id={q.id} bind:stage={blurStage} canUnblur={!data.myAnswer && !data.ended} preview={data.preview} zoom={q.type === 'zoom'} points={stagePts} />
+			<BlurImage id={q.id} bind:stage={blurStage} canUnblur={!myAnswer && !data.ended} preview={data.preview} zoom={q.type === 'zoom'} points={stagePts} />
 		{/if}
 		<!-- 2e image (ex. l'objet à retrouver sur le plan) : à côté de la 1re, ou seule si la 1re sert de champ de réponse. -->
 		{#if (q.hasImage && !onImage && !staged) || (q.hasImage2 && !onImage2)}
@@ -83,27 +95,27 @@
 		{/if}
 		<h2 id="q">{q.text}</h2>
 
-		{#if onImage && (data.myAnswer || data.ended)}
+		{#if onImage && (myAnswer || data.ended)}
 			<div class="zone-view">
 				<img src={answerSrc} alt="Ta réponse sur l’illustration de la question" />
-				{#if data.reveal?.zone}
-					{@const z = data.reveal.zone}
+				{#if solution?.zone}
+					{@const z = solution.zone}
 					<span class="sol" style:left="{z.x * 100}%" style:top="{z.y * 100}%" style:width="{z.w * 100}%" style:height="{z.h * 100}%" aria-hidden="true"></span>
 				{/if}
-				{#if data.reveal?.pin}
-					{@const t = data.reveal.pin}
+				{#if solution?.pin}
+					{@const t = solution.pin}
 					<span class="target" style:left="{t.x * 100}%" style:top="{t.y * 100}%" aria-hidden="true"></span>
 				{/if}
 				{#if zonePoint}<span class="mark" style:left="{zonePoint.x * 100}%" style:top="{zonePoint.y * 100}%" aria-hidden="true"></span>{/if}
 			</div>
-			<p class="muted">{zonePoint ? 'Le rond : ton clic.' : ''}{data.reveal?.zone ? ' Le cadre vert : la bonne zone.' : ''}{data.reveal?.pin ? ' La croix verte : la cible.' : ''}</p>
+			<p class="muted">{zonePoint ? 'Le rond : ton clic.' : ''}{solution?.zone ? ' Le cadre vert : la bonne zone.' : ''}{solution?.pin ? ' La croix verte : la cible.' : ''}</p>
 		{/if}
 
-		{#if q.type === 'word' && (guesses.length || (!data.myAnswer && !data.ended))}
-			<WordInput length={cfg.length ?? 0} {guesses} canPlay={!data.myAnswer && !data.ended && !(dry && q.type === 'word')} preview={data.preview} />
+		{#if q.type === 'word' && (guesses.length || (!myAnswer && !data.ended))}
+			<WordInput length={cfg.length ?? 0} {guesses} canPlay={!myAnswer && !data.ended && !(dry && q.type === 'word')} preview={data.preview} />
 		{/if}
 
-		{#if data.myAnswer}
+		{#if myAnswer}
 			<div class="result {verdict} pop" role="status">
 				<span class="ico {verdict === 'ok' ? 'wob' : ''}" aria-hidden="true">
 					{#if verdict !== 'ko'}<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13l5 5L20 6" /></svg>
@@ -111,11 +123,11 @@
 				</span>
 				<div>
 					<p class="big">
-						{verdict === 'ok' ? `BIEN JOUÉ ! +${data.myAnswer.points} pts` : verdict === 'part' ? `Presque ! +${data.myAnswer.points} pts` : 'Raté pour cette fois…'}
+						{verdict === 'ok' ? 'BIEN JOUÉ !' : verdict === 'part' ? 'Presque !' : 'Raté pour cette fois…'}{verdict !== 'ko' && !data.practice ? ` +${myAnswer.points} pts` : ''}
 					</p>
 					<p class="hand">
-						{#if data.myAnswer.text}tu as répondu « {data.myAnswer.text} »{:else}ta réponse est enregistrée{/if}{#if rank} · tu es {rank}{ordinal(rank)} !{/if}
-						{#if verdict !== 'ok' && !data.reveal} La bonne réponse sera dévoilée à la fin.{/if}
+						{#if myAnswer.text}tu as répondu « {myAnswer.text} »{:else}ta réponse est enregistrée{/if}{#if rank} · tu es {rank}{ordinal(rank)} !{/if}
+						{#if verdict !== 'ok' && !solution} La bonne réponse sera dévoilée à la fin.{/if}
 					</p>
 				</div>
 			</div>
@@ -129,7 +141,7 @@
 					Aperçu : {dry.correct ? 'mot trouvé' : 'mot pas trouvé'}{dry.points ? `, il rapporterait ${dry.points} pts` : ''}. Rien n'est enregistré.
 				</p>
 			{:else}
-				<p class="muted">si tu trouves à cet essai : <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</p>
+				{#if !data.practice}<p class="muted">si tu trouves à cet essai : <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</p>{/if}
 			{/if}
 		{:else}
 			<form
@@ -171,25 +183,31 @@
 				{/if}
 
 				<div class="submit">
-					<div class="gain">
+					{#if !data.practice}<div class="gain">
 						<span>{q.type === 'number' || q.type === 'order' || q.type === 'match' || kind === 'pin' ? 'jusqu’à' : 'si c’est juste :'} <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</span>
 						{#if bonusLeft > 0}
 							<div class="bar"><div style:width="{(bonusLeft / (data.scoring.bonusMinutes * 60_000)) * 100}%"></div></div>
 						{/if}
-					</div>
+					</div>{/if}
 					<button class="btn big" type="submit" disabled={!canSubmit || sending}>{sending ? '…' : 'VALIDER !'}</button>
 				</div>
 			</form>
 		{/if}
 
-		{#if data.reveal?.text}
+		{#if solution?.text}
 			<p class="reveal">
 				<span class="hand">la bonne réponse :</span>
-				<strong>{data.reveal.text}</strong>
+				<strong>{solution.text}</strong>
 			</p>
 		{/if}
 
-		{#if data.myAnswer || data.ended}
+		{#if data.practice && myAnswer}
+			<div class="row">
+				<!-- Rechargement complet : le plus simple pour remettre la question à zéro. -->
+				<a href="/jour/{page.params.date}" class="btn" data-sveltekit-reload>Rejouer</a>
+				<a href="/entrainement" class="btn secondary">Autres questions</a>
+			</div>
+		{:else if myAnswer || data.ended}
 			<div class="row">
 				<a href="/" class="btn">Retour au calendrier</a>
 				<a href="/classement" class="btn secondary">Classement</a>

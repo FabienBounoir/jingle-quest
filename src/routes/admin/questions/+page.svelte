@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { dayShort } from '$lib/dates';
 	import { TYPE_SHORT as TYPE_LABELS, answerKind } from '$lib/qtypes';
 	let { data } = $props();
@@ -10,6 +11,7 @@
 </div>
 
 <section class="card stack">
+	<p class="muted">Une question sans jour peut être proposée à l'entraînement : les joueurs y jouent à volonté, sans points, et la réponse leur est donnée.</p>
 	{#if data.questions.length === 0}
 		<p class="hand">aucune quête pour l'instant… crée la première !</p>
 	{:else}
@@ -28,6 +30,13 @@
 					{/if}
 					{#if q.hasImage}<span class="pill">image</span>{/if}
 					{#if q.answered}<span class="pill">{q.answered} réponse{q.answered > 1 ? 's' : ''} de joueurs</span>{/if}
+					{#if !q.day}
+						<form method="POST" action="?/practice" use:enhance>
+							<input type="hidden" name="id" value={q.id} />
+							<input type="hidden" name="on" value={q.practice ? '0' : '1'} />
+							<button class="btn small {q.practice ? '' : 'secondary'}" type="submit" aria-pressed={q.practice}>{q.practice ? '✓ À l’entraînement' : '+ Entraînement'}</button>
+						</form>
+					{/if}
 				</li>
 			{/each}
 		</ul>

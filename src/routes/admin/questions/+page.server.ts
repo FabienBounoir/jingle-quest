@@ -1,5 +1,5 @@
 import { asc, eq, sql } from 'drizzle-orm';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import { answerLists, answers, days, db, questionAnswers, questions } from '$lib/server/db';
 
 export const load: PageServerLoad = async () => {
@@ -12,6 +12,7 @@ export const load: PageServerLoad = async () => {
 			list: answerLists.name,
 			hasImage: sql<boolean>`${questions.image} is not null`,
 			day: days.date,
+			practice: questions.practice,
 			correct: sql<number>`(select count(*)::int from ${questionAnswers} where ${questionAnswers.questionId} = ${questions.id})`,
 			answered: sql<number>`(select count(*)::int from ${answers} where ${answers.questionId} = ${questions.id})`
 		})
@@ -20,4 +21,12 @@ export const load: PageServerLoad = async () => {
 		.leftJoin(days, eq(days.questionId, questions.id))
 		.orderBy(sql`${days.date} nulls last`, asc(questions.id));
 	return { questions: rows };
+};
+
+export const actions: Actions = {
+	practice: async ({ request }) => {
+		const fd = await request.formData();
+		const id = Number(fd.get('id'));
+		if (Number.isInteger(id)) await db.update(questions).set({ practice: fd.get('on') === '1' }).where(eq(questions.id, id));
+	}
 };
