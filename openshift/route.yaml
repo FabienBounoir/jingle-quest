@@ -9,7 +9,7 @@ metadata:
     # Un heartbeat part toutes les 25 s côté serveur (SPECS §7.4).
     haproxy.router.openshift.io/timeout: 1h
 spec:
-  host: jingle-quest.apps.example.com
+  host: CHANGEME-host # remplacé par la CI (variable APP_HOST)
   to:
     kind: Service
     name: jingle-quest

@@ -8,4 +8,4 @@ metadata:
   labels: { app: jingle-quest }
 data:
   # Même host que route.yaml. Redirect URI à déclarer chez l'IdP : <ORIGIN>/auth/callback
-  ORIGIN: 'https://jingle-quest.apps.example.com'
+  ORIGIN: 'https://CHANGEME-host'  # remplacé par la CI (variable APP_HOST)

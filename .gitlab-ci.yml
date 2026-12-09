@@ -4,6 +4,7 @@
 # Variables CI/CD (Settings > CI/CD > Variables) :
 #   OPENSHIFT_SERVER     URL de l'API du cluster (https://api.cluster.example.com:6443)
 #   OPENSHIFT_TOKEN      token d'un ServiceAccount avec le rôle edit sur le namespace (masqué, protégé)
+#   APP_HOST             host public de l'app, sans https:// (ORIGIN du configmap + host de la Route)
 #   GIT_SOURCE_URI       URL Git clonée par le BuildConfig (ce miroir)
 #   OPENSHIFT_NAMESPACE  (optionnel, défaut jingle)
 #   FORCE_DEPLOY         (optionnel) mettre 1 pour passer outre le gel des déploiements de 8h45 à 10h
@@ -62,7 +63,10 @@ deploy:
     - oc project "${OPENSHIFT_NAMESPACE:-jingle}"
     # Jamais secret.yaml / db-secret.yaml : les vraies valeurs ne vivent que sur le cluster.
     - sed "s#CHANGEME-git-uri#${GIT_SOURCE_URI}#" openshift/buildconfig.yaml | oc apply -f -
-    - oc apply -f openshift/imagestream.yaml -f openshift/configmap.yaml -f openshift/deployment.yaml
-      -f openshift/service.yaml -f openshift/route.yaml -f openshift/db-statefulset.yaml
+    - test -n "$APP_HOST" || { echo "Variable CI APP_HOST manquante."; exit 1; }
+    - sed "s#CHANGEME-host#${APP_HOST}#g" openshift/configmap.yaml | oc apply -f -
+    - sed "s#CHANGEME-host#${APP_HOST}#g" openshift/route.yaml | oc apply -f -
+    - oc apply -f openshift/imagestream.yaml -f openshift/deployment.yaml
+      -f openshift/service.yaml -f openshift/db-statefulset.yaml
     - oc start-build jingle-quest --commit="$CI_COMMIT_SHA" --follow
     - oc rollout status deployment/jingle-quest --timeout=5m
