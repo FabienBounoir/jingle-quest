@@ -10,6 +10,9 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 sw.addEventListener('install', () => sw.skipWaiting());
 sw.addEventListener('activate', (event) => event.waitUntil(sw.clients.claim()));
 
+// Requis par Chrome pour proposer l'installation ; volontairement sans cache (réseau direct).
+sw.addEventListener('fetch', () => {});
+
 sw.addEventListener('push', (event) => {
 	let data: { title?: string; body?: string; url?: string; tag?: string } = {};
 	try {
@@ -20,7 +23,7 @@ sw.addEventListener('push', (event) => {
 	event.waitUntil(
 		sw.registration.showNotification(data.title ?? "Calendrier de l'Avent", {
 			body: data.body ?? '',
-			icon: '/favicon.svg',
+			icon: '/icon-192.png',
 			tag: data.tag, // même tag = remplace la notif précédente au lieu de s'empiler
 			data: { url: data.url ?? '/' }
 		})
