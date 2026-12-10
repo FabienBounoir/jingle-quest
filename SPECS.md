@@ -47,7 +47,7 @@ On en fait **un template** : rien n'est propre à une entreprise dans le code. N
 | QCM | 2 à 6 propositions à cliquer, saisies par l'admin | juste ou faux |
 | Estimation | un nombre (unité optionnelle) | pile à 1 % = 100 %, à 10 % = 70 %, à 25 % = 40 % |
 | Ordre | 3 à 5 éléments à classer avec ↑ ↓ | part des éléments à la bonne place |
-| Zone | un clic sur l'image, l'admin a dessiné un rectangle | dedans = juste |
+| Zone | un clic sur l'image, l'admin a dessiné un ou plusieurs rectangles (6 au maximum) | dans l'un d'eux = juste |
 | Associer | 3 à 5 paires, un menu déroulant par ligne (colonne de droite mélangée) | part des paires justes |
 | Photo floue | photo pixellisée que le joueur défloute lui-même (11 niveaux, nette au dernier seulement), réponse dans une liste | bonne réponse × 100 / 95 / 90 / 85 / 78 / 70 / 60 / 50 / 40 / 30 / 20 % selon le niveau atteint |
 | Zoom mystère (ajouté le 2026-11-09) | gros plan (6 % de l'image) autour d'un point choisi par l'admin, le joueur dézoome en 11 niveaux, réponse dans une liste | même barème que la photo floue |

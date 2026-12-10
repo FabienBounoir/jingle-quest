@@ -49,7 +49,7 @@
 
 	// Autres types : état initialisé depuis la config et la solution enregistrées.
 	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin'; zoomSteps?: number[]; zones?: { x: number; y: number; w: number; h: number }[]; texts?: string[]; penalty?: boolean; seconds?: number; goal?: number; target?: number };
-	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string; target?: Sol; answer?: number[]; years?: number[] };
+	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string; target?: Sol; answer?: number[]; years?: number[]; zones?: { x: number; y: number; w: number; h: number }[] };
 	// svelte-ignore state_referenced_locally
 	const cfg0 = (data.question?.config ?? {}) as Cfg;
 	// svelte-ignore state_referenced_locally
@@ -74,7 +74,8 @@
 	const zoomPts = $derived(stagePoints({ zoomSteps: [...zoomSteps, 100] }));
 	const pts = (i: number) => Math.round(zoomPts[i] * 100);
 	const zsol = sol0.target ?? sol0;
-	let zone = $state(zsol.x !== undefined && zsol.w !== undefined ? { x: zsol.x, y: zsol.y!, w: zsol.w!, h: zsol.h! } : null);
+	// Zone : une ou plusieurs bonnes zones (les anciennes questions n'ont qu'un rectangle {x,y,w,h}).
+	let zones = $state<{ x: number; y: number; w: number; h: number }[]>(zsol.zones ?? (zsol.x !== undefined && zsol.w !== undefined ? [{ x: zsol.x, y: zsol.y!, w: zsol.w!, h: zsol.h! }] : []));
 	// Zoom (point de départ) et viser juste (cible) : un point sur l'image.
 	let point = $state(sol0.x !== undefined && sol0.w === undefined ? { x: sol0.x, y: sol0.y! } : null);
 	// Photo floue, zoom en « viser juste » : la cible, sur la 2e image.
@@ -105,14 +106,14 @@
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
 		if (newImage2) URL.revokeObjectURL(newImage2);
 		newImage2 = f ? URL.createObjectURL(f) : null;
-		if (f && onImage2) [zone, target] = [null, null]; // nouvelle 2e image : la cible est à replacer
+		if (f && onImage2) [zones, target] = [[], null]; // nouvelle 2e image : la cible est à replacer
 	}
 	const imageSrc = $derived(newImage ?? (data.question?.hasImage ? `/img/q/${data.question.id}` : null));
 	function pickImage(e: Event) {
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
 		if (newImage) URL.revokeObjectURL(newImage);
 		newImage = f ? URL.createObjectURL(f) : null;
-		if (f) [zone, point, placeZones] = [onImage2 ? zone : null, null, []]; // nouvelle image : zones et points sont à replacer
+		if (f) [zones, point, placeZones] = [onImage2 ? zones : [], null, []]; // nouvelle image : zones et points sont à replacer
 	}
 	const staged = $derived(type === 'blur' || type === 'zoom');
 	const onImage2 = $derived(staged && answer !== 'list');
@@ -145,8 +146,11 @@
 </div>
 <h1 class="title-on-bg">{q ? 'Préparer le cadeau' : 'Nouvelle quête'}</h1>
 
-{#if page.url.searchParams.has('created') && !form}<p class="notice ok" role="status">Quête créée !</p>{/if}
-<Notice {form} />
+<!-- Collant : après « Enregistrer » on est en bas de page, le message doit rester visible. -->
+<div class="flash">
+	{#if page.url.searchParams.has('created') && !form}<p class="notice ok" role="status">Quête créée !</p>{/if}
+	<Notice {form} />
+</div>
 
 <form method="POST" action="?/save" enctype="multipart/form-data" use:enhance={() => ({ update }) => update({ reset: false })} class="wizard">
 		{#if locked}
@@ -385,8 +389,8 @@
 				{/each}
 				<p class="muted">Points selon le nombre de paires justes.</p>
 			{:else if type === 'zone'}
-				<h2 id="ok-title">La bonne zone</h2>
-				<ZoneEditor src={imageSrc} bind:rect={zone} disabled={locked} />
+				<h2 id="ok-title">Les bonnes zones</h2>
+				<ZoneEditor src={imageSrc} bind:rects={zones} disabled={locked} />
 			{:else if type === 'sixseven'}
 				<h2 id="ok-title">Le défi</h2>
 				<div class="grid2">
@@ -440,8 +444,8 @@
 				<PointEditor src={imageSrc} bind:point disabled={locked} hint="Clique sur l'endroit exact à viser." />
 				<p class="muted">Points selon la distance du clic (en part du grand côté de l'image) : à 3 % = 100 %, à 6 % = 70 %, à 12 % = 40 %, à 20 % = 15 %, au-delà = 0.</p>
 			{:else if onImage2 && answer === 'zone'}
-				<h2 id="ok-title">La bonne zone (2e image)</h2>
-				<ZoneEditor src={image2Src} bind:rect={zone} disabled={locked} />
+				<h2 id="ok-title">Les bonnes zones (2e image)</h2>
+				<ZoneEditor src={image2Src} bind:rects={zones} disabled={locked} />
 			{:else if onImage2}
 				<h2 id="ok-title">La cible (2e image)</h2>
 				<PointEditor src={image2Src} bind:point={target} prefix="t" disabled={locked} hint="Clique sur l'endroit exact à viser." />
@@ -483,6 +487,8 @@
 	.back { color: var(--white); font-family: var(--font-hand); font-size: 20px; }
 	h1 { font-size: clamp(30px, 6vw, 40px); }
 	h2 { font-size: 22px; }
+	.flash { position: sticky; top: 10px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
+	.flash :global(.notice) { box-shadow: 0 4px 0 var(--ink); }
 	.wizard { max-width: 900px; display: flex; flex-direction: column; gap: 22px; }
 	.step { margin: 0; }
 	.step-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 14px; font: 700 26px var(--font-title); }

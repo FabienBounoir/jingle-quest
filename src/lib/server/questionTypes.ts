@@ -23,6 +23,10 @@ export type OrderConfig = { items: string[] };
 export type OrderSolution = { order: number[] };
 /** Rectangle en fractions de l'image (0 à 1), donc indépendant de la taille d'affichage. */
 export type ZoneSolution = { x: number; y: number; w: number; h: number };
+/** Zone : une ou plusieurs bonnes zones (cliquer dans l'une d'elles suffit). Les anciennes questions n'ont qu'un rectangle `{x,y,w,h}`. */
+export type ZonesSolution = { zones: ZoneSolution[] };
+export const ZONE_MAX = 6;
+export const zonesOf = (s: ZoneSolution | ZonesSolution): ZoneSolution[] => ('zones' in s ? s.zones : [s]);
 /** `right` est mélangée : la ligne k de gauche ne fait pas face à sa bonne réponse. */
 export type MatchConfig = { left: string[]; right: string[] };
 /** pairs[i] = indice dans `right` qui va avec left[i]. */
@@ -300,10 +304,19 @@ export function parseAdmin(type: TypedQuestion, fd: FormData): { config: object;
 		};
 	}
 	// zone
-	const [x, y, w, h] = ['zx', 'zy', 'zw', 'zh'].map((k) => num(fd.get(k)));
-	const ok = [x, y, w, h].every((v) => v >= 0 && v <= 1) && w >= 0.01 && h >= 0.01 && x + w <= 1.0001 && y + h <= 1.0001;
-	if (!ok) throw new BadAnswer('Zone : dessine le rectangle sur l’image.');
-	return { config: {}, solution: { x, y, w, h } satisfies ZoneSolution };
+	// Une ligne par zone dessinée (zx, zy, zw, zh en fractions) ; les lignes vides sont ignorées.
+	const cols = ['zx', 'zy', 'zw', 'zh'].map((k) => fd.getAll(k));
+	const zones = cols[0]
+		.map((_, i) => cols.map((c) => c[i]))
+		.filter((r) => r.some((v) => String(v ?? '').trim() !== ''))
+		.map((r) => {
+			const [x, y, w, h] = r.map(num);
+			return { x, y, w, h };
+		});
+	if (zones.length > ZONE_MAX) throw new BadAnswer(`Zone : ${ZONE_MAX} zones au maximum.`);
+	const ok = (z: ZoneSolution) => [z.x, z.y, z.w, z.h].every((v) => v >= 0 && v <= 1) && z.w >= 0.01 && z.h >= 0.01 && z.x + z.w <= 1.0001 && z.y + z.h <= 1.0001;
+	if (zones.length === 0 || !zones.every(ok)) throw new BadAnswer('Zone : dessine le rectangle sur l’image.');
+	return { config: {}, solution: { zones } satisfies ZonesSolution };
 }
 
 /**
@@ -482,8 +495,7 @@ export function scoreAnswer(type: TypedQuestion, config: unknown, solution: unkn
 		const score = pinScore(pinDistance({ x, y }, p, p.ratio));
 		return { score, value: { x, y }, correct: score === 1 };
 	}
-	const z = solution as ZoneSolution;
-	const inside = x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h;
+	const inside = zonesOf(solution as ZoneSolution | ZonesSolution).some((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h);
 	return { score: inside ? 1 : 0, value: { x, y } };
 }
 

@@ -93,6 +93,19 @@ describe('Zone', () => {
 		expect(() => scoreAnswer('zone', q.config, q.solution, form([['x', '2'], ['y', '0.4']]))).toThrow(BadAnswer);
 		expect(() => scoreAnswer('zone', q.config, q.solution, form([]))).toThrow(BadAnswer);
 		expect(() => parseAdmin('zone', form([['zx', '0.9'], ['zy', '0'], ['zw', '0.5'], ['zh', '0.5']]))).toThrow(/rectangle/);
+		expect(() => parseAdmin('zone', form([]))).toThrow(/rectangle/);
+	});
+	it('zone : plusieurs bonnes zones, cliquer dans l’une suffit', () => {
+		const z = (x: string) => [['zx', x], ['zy', '0.1'], ['zw', '0.2'], ['zh', '0.2']] as [string, string][];
+		const q = parseAdmin('zone', form([...z('0.1'), ...z('0.6')]));
+		const hit = (x: string, y = '0.2') => scoreAnswer('zone', q.config, q.solution, form([['x', x], ['y', y]])).score;
+		expect(hit('0.15')).toBe(1);
+		expect(hit('0.65')).toBe(1);
+		expect(hit('0.4')).toBe(0); // entre les deux
+		expect(() => parseAdmin('zone', form([...z('0.1'), ['zx', '0.5'], ['zy', ''], ['zw', ''], ['zh', '']]))).toThrow(/rectangle/); // zone incomplète
+		expect(() => parseAdmin('zone', form([...Array.from({ length: 7 }, (_, i) => z(String(i * 0.1))).flat()]))).toThrow(/6 zones/);
+		// Ancien format (un seul rectangle {x,y,w,h}) : toujours noté.
+		expect(scoreAnswer('zone', {}, { x: 0.2, y: 0.3, w: 0.1, h: 0.2 }, form([['x', '0.25'], ['y', '0.4']])).score).toBe(1);
 	});
 });
 

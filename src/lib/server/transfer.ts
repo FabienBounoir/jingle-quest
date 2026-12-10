@@ -108,7 +108,7 @@ export async function exportData(): Promise<ExportFile> {
 /** Reconstruit le formulaire admin d'une question typée à partir de l'export, pour la revalider. */
 function typedForm(type: TypedQuestion, config: unknown, solution: unknown): FormData {
 	const c = (config ?? {}) as { options?: unknown[]; unit?: unknown; items?: unknown[]; left?: unknown[]; right?: unknown[]; seconds?: unknown; goal?: unknown; target?: unknown; zones?: { x?: unknown; y?: unknown; w?: unknown; h?: unknown }[]; texts?: unknown[]; penalty?: unknown };
-	const sol = (solution ?? {}) as { years?: unknown[]; answer?: unknown[]; correct?: unknown; value?: unknown; order?: unknown[]; pairs?: unknown[]; x?: unknown; y?: unknown; w?: unknown; h?: unknown; ratio?: unknown; word?: unknown };
+	const sol = (solution ?? {}) as { years?: unknown[]; answer?: unknown[]; correct?: unknown; value?: unknown; order?: unknown[]; pairs?: unknown[]; x?: unknown; y?: unknown; w?: unknown; h?: unknown; ratio?: unknown; word?: unknown; zones?: { x?: unknown; y?: unknown; w?: unknown; h?: unknown }[] };
 	const fd = new FormData();
 	const add = (k: string, v: unknown) => fd.append(k, String(v ?? ''));
 	if (type === 'choice') {
@@ -152,10 +152,13 @@ function typedForm(type: TypedQuestion, config: unknown, solution: unknown): For
 	} else if (type === 'anagram') {
 		add('word', (sol as { display?: unknown }).display);
 	} else {
-		add('zx', sol.x);
-		add('zy', sol.y);
-		add('zw', sol.w);
-		add('zh', sol.h);
+		// Zone : plusieurs zones (`zones`), ou l'ancien rectangle unique.
+		for (const z of sol.zones ?? [sol]) {
+			add('zx', z.x);
+			add('zy', z.y);
+			add('zw', z.w);
+			add('zh', z.h);
+		}
 	}
 	return fd;
 }

@@ -112,17 +112,16 @@
 		{#if onImage && (myAnswer || data.ended)}
 			<div class="zone-view">
 				<img src={answerSrc} alt="Ta réponse sur l’illustration de la question" />
-				{#if solution?.zone}
-					{@const z = solution.zone}
+				{#each solution?.zones ?? [] as z, i (i)}
 					<span class="sol" style:left="{z.x * 100}%" style:top="{z.y * 100}%" style:width="{z.w * 100}%" style:height="{z.h * 100}%" aria-hidden="true"></span>
-				{/if}
+				{/each}
 				{#if solution?.pin}
 					{@const t = solution.pin}
 					<span class="target" style:left="{t.x * 100}%" style:top="{t.y * 100}%" aria-hidden="true"></span>
 				{/if}
 				{#if zonePoint}<span class="mark" style:left="{zonePoint.x * 100}%" style:top="{zonePoint.y * 100}%" aria-hidden="true"></span>{/if}
 			</div>
-			<p class="muted">{zonePoint ? 'Le rond : ton clic.' : ''}{solution?.zone ? ' Le cadre vert : la bonne zone.' : ''}{solution?.pin ? ' La croix verte : la cible.' : ''}</p>
+			<p class="muted">{zonePoint ? 'Le rond : ton clic.' : ''}{solution?.zones ? (solution.zones.length > 1 ? ' Les cadres verts : les bonnes zones.' : ' Le cadre vert : la bonne zone.') : ''}{solution?.pin ? ' La croix verte : la cible.' : ''}</p>
 		{/if}
 
 		{#if isPlace && (myAnswer || data.ended)}

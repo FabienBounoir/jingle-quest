@@ -73,5 +73,13 @@ describe('parseExport', () => {
 		const zone = valid() as ReturnType<typeof valid> & { questions: unknown[] };
 		zone.questions.push({ type: 'zone', text: 'Où ?', list: null, correct: [], config: {}, solution: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, day: null, image: null });
 		expect(() => parseExport(zone)).toThrow(/besoin de son image/);
+		// Zone avec plusieurs bonnes zones, puis l'ancien format à un seul rectangle : les deux s'importent.
+		const zs = (solution: unknown) => {
+			const q = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+			q.questions.push({ type: 'zone', text: 'Où ?', list: null, correct: [], config: {}, solution, day: null, image: { mime: 'image/png', base64: png } });
+			return (parseExport(q).questions[1] as unknown as { solution: { zones: unknown[] } }).solution.zones;
+		};
+		expect(zs({ zones: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { x: 0.5, y: 0.5, w: 0.2, h: 0.2 }] })).toHaveLength(2);
+		expect(zs({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 })).toHaveLength(1);
 	});
 });
