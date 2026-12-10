@@ -7,6 +7,7 @@ import { getSettings } from '$lib/server/settings';
 import { localParts } from '$lib/server/tz';
 import { MAX_IMAGE_BYTES } from '$lib/server/upload';
 import { sanitizeImage } from '$lib/server/images';
+import { MAX_AUDIO_BYTES, cleanMp3 } from '$lib/server/audio';
 import { BadAnswer, parseAdmin, parsePoint, parseZoomSteps, sameShuffledQuestion, type TypedQuestion } from '$lib/server/questionTypes';
 import { IMAGE_TYPES, QUESTION_TYPES, STAGED_TYPES, type QuestionType } from '$lib/server/db';
 import { answerKind } from '$lib/qtypes';
@@ -47,6 +48,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 				listId: questions.listId,
 				hasImage: questions.imageMime,
 				hasImage2: questions.image2Mime,
+				hasAudio: questions.audioMime,
 				config: questions.config,
 				solution: questions.solution, // page admin : la solution est éditée ici
 				day: days.date
@@ -57,7 +59,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		if (!q) error(404, 'Question introuvable');
 		const correct = await db.select({ id: questionAnswers.itemId }).from(questionAnswers).where(eq(questionAnswers.questionId, id));
 		const [{ n }] = await db.select({ n: count() }).from(answers).where(eq(answers.questionId, id));
-		question = { ...q, hasImage: q.hasImage !== null, hasImage2: q.hasImage2 !== null, correct: correct.map((c) => c.id), answered: n };
+		question = { ...q, hasImage: q.hasImage !== null, hasImage2: q.hasImage2 !== null, hasAudio: q.hasAudio !== null, correct: correct.map((c) => c.id), answered: n };
 	}
 
 	// ponytail: toutes les listes avec leurs valeurs, d'un coup. Quelques milliers de lignes au plus, page admin.
@@ -140,6 +142,18 @@ export const actions: Actions = {
 				image2Patch = { image2: null, image2Mime: null };
 			}
 
+			// Extrait audio (blind test) : jamais notée, donc modifiable même après des réponses.
+			const audio = await file(fd, 'audio');
+			let audioPatch: { audio: Buffer | null; audioMime: string | null } | undefined;
+			if (audio) {
+				if (audio.length > MAX_AUDIO_BYTES) throw new BadInput('Audio : 3 Mo maximum.');
+				const clean = cleanMp3(audio);
+				if (!clean) throw new BadInput('Audio : MP3 uniquement (ou fichier illisible).');
+				audioPatch = { audio: clean, audioMime: 'audio/mpeg' };
+			} else if (fd.get('removeAudio') === 'on') {
+				audioPatch = { audio: null, audioMime: null };
+			}
+
 			return db.transaction(async (tx) => {
 				const [cur] =
 					id === null
@@ -175,7 +189,7 @@ export const actions: Actions = {
 					}
 				}
 
-				const values = { type, text, listId, config: typed.config, solution: typed.solution, ...imagePatch, ...image2Patch };
+				const values = { type, text, listId, config: typed.config, solution: typed.solution, ...imagePatch, ...image2Patch, ...audioPatch };
 				const qid =
 					id === null
 						? (await tx.insert(questions).values(values).returning({ id: questions.id }))[0].id

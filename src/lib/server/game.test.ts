@@ -10,6 +10,13 @@ describe('points', () => {
 		expect(points(1, true, 0, scoringOf(s, { noBonus: true }))).toBe(100);
 		expect(points(1, true, 0, scoringOf(s, { noBonus: false }))).toBe(150);
 	});
+	it('une réponse en négatif (placer) coûte des points, sans bonus de rapidité', () => {
+		expect(points(-0.4, true, 0, s)).toBe(-40); // pas de bonus même à la première seconde
+		expect(points(-0.4, true, 90 * min, s)).toBe(-40);
+		expect(points(-0.4, false, 0, s)).toBe(-20); // rattrapage : au tarif du rattrapage
+		expect(points(0, true, 0, s)).toBe(0);
+		expect(Object.is(points(-0.001, true, 0, s), -0)).toBe(false); // jamais -0
+	});
 	it('bonus linéaire de 50 à 0 sur 60 min le jour J', () => {
 		expect(points(1, true, 0, s)).toBe(150);
 		expect(points(1, true, 30 * min, s)).toBe(125);

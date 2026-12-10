@@ -11,6 +11,7 @@ export const load: PageServerLoad = async () => {
 			config: questions.config,
 			list: answerLists.name,
 			hasImage: sql<boolean>`${questions.image} is not null`,
+			hasAudio: sql<boolean>`${questions.audioMime} is not null`,
 			day: days.date,
 			practice: questions.practice,
 			correct: sql<number>`(select count(*)::int from ${questionAnswers} where ${questionAnswers.questionId} = ${questions.id})`,

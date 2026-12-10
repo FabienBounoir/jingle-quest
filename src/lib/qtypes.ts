@@ -12,7 +12,13 @@ export const TYPE_SHORT: Record<QuestionType, string> = {
 	zoom: 'Zoom mystère',
 	pin: 'Viser juste',
 	word: 'Mot mystère',
-	anagram: 'Anagramme'
+	anagram: 'Anagramme',
+	place: 'Placer',
+	timeline: 'Frise',
+	sixseven: 'Six Seven',
+	whack: 'Tape-taupe',
+	simon: 'Simon',
+	timing: 'Pile à l’heure'
 };
 
 export type AnswerKind = Exclude<QuestionType, 'blur' | 'zoom'>;

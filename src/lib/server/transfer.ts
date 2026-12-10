@@ -7,6 +7,7 @@ import { isValidTimeZone, localParts, zonedTime } from './tz';
 import { FULL_POINTS_DAYS_MAX } from './game';
 import { MAX_IMAGE_BYTES, MAX_LABEL, sniffImage } from './upload';
 import { sanitizeImage } from './images';
+import { MAX_AUDIO_BYTES, cleanMp3 } from './audio';
 import { parseAdmin, parsePoint, parseZoomSteps, type TypedQuestion } from './questionTypes';
 import { IMAGE_TYPES, LIST_TYPES, QUESTION_TYPES, type QuestionType } from './db/schema';
 import { answerKind } from '$lib/qtypes';
@@ -46,6 +47,8 @@ export type ExportFile = {
 		image: Image | null;
 		/** Absente des exports d'avant la 2e image. */
 		image2?: Image | null;
+		/** Absent des exports d'avant le blind test. */
+		audio?: Image | null;
 		/** Absent des exports d'avant l'entraînement. */
 		practice?: boolean;
 	}[];
@@ -93,6 +96,7 @@ export async function exportData(): Promise<ExportFile> {
 			day: dayOf.get(q.id) ?? null,
 			image: img(q.image, q.imageMime),
 			image2: img(q.image2, q.image2Mime),
+			audio: img(q.audio, q.audioMime),
 			practice: q.practice
 		})),
 		days: ds.map((d) => ({ date: d.date, time: localParts(d.opensAt, s.timezone).time, excluded: d.excluded, noBonus: d.noBonus, fullPointsDays: d.fullPointsDays }))
@@ -103,8 +107,8 @@ export async function exportData(): Promise<ExportFile> {
 
 /** Reconstruit le formulaire admin d'une question typée à partir de l'export, pour la revalider. */
 function typedForm(type: TypedQuestion, config: unknown, solution: unknown): FormData {
-	const c = (config ?? {}) as { options?: unknown[]; unit?: unknown; items?: unknown[]; left?: unknown[]; right?: unknown[] };
-	const sol = (solution ?? {}) as { correct?: unknown; value?: unknown; order?: unknown[]; pairs?: unknown[]; x?: unknown; y?: unknown; w?: unknown; h?: unknown; ratio?: unknown; word?: unknown };
+	const c = (config ?? {}) as { options?: unknown[]; unit?: unknown; items?: unknown[]; left?: unknown[]; right?: unknown[]; seconds?: unknown; goal?: unknown; target?: unknown; zones?: { x?: unknown; y?: unknown; w?: unknown; h?: unknown }[]; texts?: unknown[]; penalty?: unknown };
+	const sol = (solution ?? {}) as { years?: unknown[]; answer?: unknown[]; correct?: unknown; value?: unknown; order?: unknown[]; pairs?: unknown[]; x?: unknown; y?: unknown; w?: unknown; h?: unknown; ratio?: unknown; word?: unknown };
 	const fd = new FormData();
 	const add = (k: string, v: unknown) => fd.append(k, String(v ?? ''));
 	if (type === 'choice') {
@@ -115,11 +119,30 @@ function typedForm(type: TypedQuestion, config: unknown, solution: unknown): For
 		add('unit', c.unit);
 	} else if (type === 'order') {
 		for (const i of sol.order ?? []) add('item', (c.items ?? [])[Number(i)]);
+	} else if (type === 'sixseven' || type === 'whack' || type === 'simon' || type === 'timing') {
+		// Un champ absent donne '' : parseAdmin applique alors la valeur par défaut du type.
+		add('seconds', c.seconds);
+		add('goal', c.goal);
+		add('target', c.target);
+	} else if (type === 'timeline') {
+		(sol.order ?? []).forEach((i, rank) => {
+			add('item', (c.items ?? [])[Number(i)]);
+			add('year', (sol.years ?? [])[rank]);
+		});
 	} else if (type === 'match') {
 		(c.left ?? []).forEach((l, i) => {
 			add('left', l);
 			add('right', (c.right ?? [])[Number((sol.pairs ?? [])[i])]);
 		});
+	} else if (type === 'place') {
+		(c.zones ?? []).forEach((z, i) => {
+			add('zx', z?.x);
+			add('zy', z?.y);
+			add('zw', z?.w);
+			add('zh', z?.h);
+			add('ztext', (c.texts ?? [])[Number((sol.answer ?? [])[i])]);
+		});
+		if (c.penalty !== false) add('penalty', 'on');
 	} else if (type === 'pin') {
 		add('px', sol.x);
 		add('py', sol.y);
@@ -205,6 +228,11 @@ export function parseExport(raw: unknown) {
 		if (q.day) usedDays.add(q.day);
 		const img = image(q.image, where);
 		const img2 = image(q.image2, `${where} (2e image)`);
+		// Audio : MP3 relu dans les octets et débarrassé de ses étiquettes, comme un envoi admin.
+		const rawAudio = q.audio ? Buffer.from((q.audio as Image).base64 ?? '', 'base64') : null;
+		const cleanAudio = rawAudio && rawAudio.length <= MAX_AUDIO_BYTES ? cleanMp3(rawAudio) : null;
+		if (rawAudio && !cleanAudio) throw new ImportError(`${where} : audio illisible (MP3 de 3 Mo maximum).`);
+		const audio = cleanAudio ? { buf: cleanAudio, mime: 'audio/mpeg' } : null;
 		if (IMAGE_TYPES.includes(type) && !img) throw new ImportError(`${where} : ce type de question a besoin de son image.`);
 		if (LIST_TYPES.includes(type)) {
 			// Photo floue, zoom : réponse dans une liste, ou clic sur la 2e image (cible dans solution.target).
@@ -231,10 +259,10 @@ export function parseExport(raw: unknown) {
 					throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'point invalide'}`);
 				}
 			}
-			if (kind === 'list') return { type, text: q.text, list: q.list, correct: q.correct, config, solution, day: q.day, image: img, image2: img2 };
+			if (kind === 'list') return { type, text: q.text, list: q.list, correct: q.correct, config, solution, day: q.day, image: img, image2: img2, audio };
 			try {
 				const target = parseAdmin(kind as TypedQuestion, typedForm(kind as TypedQuestion, {}, (q.solution as { target?: unknown } | null)?.target)).solution;
-				return { type, text: q.text, list: null, correct: [], config: { ...config, answer: kind }, solution: { ...solution, target }, day: q.day, image: img, image2: img2 };
+				return { type, text: q.text, list: null, correct: [], config: { ...config, answer: kind }, solution: { ...solution, target }, day: q.day, image: img, image2: img2, audio };
 			} catch (e) {
 				throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'cible invalide'}`);
 			}
@@ -243,7 +271,7 @@ export function parseExport(raw: unknown) {
 		// admin n'aurait pas pu saisir (l'ordre est remélangé au passage).
 		try {
 			const typed = parseAdmin(type as TypedQuestion, typedForm(type as TypedQuestion, q.config, q.solution));
-			return { type, text: q.text, list: null, correct: [], ...typed, day: q.day, image: img, image2: img2 };
+			return { type, text: q.text, list: null, correct: [], ...typed, day: q.day, image: img, image2: img2, audio };
 		} catch (e) {
 			throw new ImportError(`${where} : ${e instanceof Error ? e.message : 'réglages invalides'}`);
 		}
@@ -308,7 +336,9 @@ export async function importData(raw: unknown): Promise<{ lists: number; questio
 					image: q.image?.buf ?? null,
 					imageMime: q.image?.mime ?? null,
 					image2: q.image2?.buf ?? null,
-					image2Mime: q.image2?.mime ?? null
+					image2Mime: q.image2?.mime ?? null,
+					audio: q.audio?.buf ?? null,
+					audioMime: q.audio?.mime ?? null
 				})
 				.returning({ id: questions.id });
 			if (q.correct.length)

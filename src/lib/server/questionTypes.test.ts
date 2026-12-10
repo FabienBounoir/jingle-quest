@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BadAnswer, answerText, numberScore, parseAdmin, parseZoomSteps, sameShuffledQuestion, scoreAnswer, shuffledOrder, solutionText, type MatchConfig, type MatchSolution, type OrderConfig, type OrderSolution } from './questionTypes';
+import { BadAnswer, answerText, fmtYear, sixSevenScore, timingScore, numberScore, parseAdmin, placeScore, type PlaceConfig, type PlaceSolution, parseZoomSteps, sameShuffledQuestion, scoreAnswer, shuffledOrder, solutionText, type MatchConfig, type MatchSolution, type OrderConfig, type OrderSolution } from './questionTypes';
 
 const form = (entries: [string, string][]) => {
 	const fd = new FormData();
@@ -217,5 +217,195 @@ describe('parseZoomSteps (nombre)', () => {
 		const fd = new FormData();
 		for (const v of ['15', '40']) fd.append('zoomStep', v);
 		expect(parseZoomSteps(fd)).toEqual([0.15, 0.4, 1]);
+	});
+});
+
+describe('Placer', () => {
+	const zone = (x: number) => [['zx', String(x)], ['zy', '0.1'], ['zw', '0.2'], ['zh', '0.2']] as [string, string][];
+	const admin = (extra: [string, string][] = [], texts = ['Café', 'Thé', 'Lait']) =>
+		form([...texts.flatMap((t, i) => [...zone(i * 0.3), ['ztext', t] as [string, string]]), ...extra]);
+	// Réponse du joueur : par zone, le TEXTE posé (ou null) → indices dans la config mélangée.
+	const answerFor = (c: PlaceConfig, byZone: (string | null)[]) => form(byZone.map((t) => ['place', t === null ? '' : String(c.texts.indexOf(t))] as [string, string]));
+
+	it('mélange les textes mais garde le bon texte pour chaque zone', () => {
+		const q = parseAdmin('place', admin([['penalty', 'on']]));
+		const c = q.config as PlaceConfig;
+		const s = q.solution as PlaceSolution;
+		expect([...c.texts].sort()).toEqual(['Café', 'Lait', 'Thé']);
+		expect(s.answer.map((t) => c.texts[t])).toEqual(['Café', 'Thé', 'Lait']);
+		expect(c.penalty).toBe(true);
+		expect(c.zones).toHaveLength(3);
+		expect(solutionText('place', c, s)).toBe('1 → Café · 2 → Thé · 3 → Lait');
+	});
+	it('la perte est une option : décochée, une erreur ne coûte rien', () => {
+		expect((parseAdmin('place', admin()).config as PlaceConfig).penalty).toBe(false);
+	});
+	it('refuse une configuration incohérente', () => {
+		expect(() => parseAdmin('place', admin([], ['Seul']))).toThrow(/entre 2 et 8/);
+		expect(() => parseAdmin('place', admin([], ['A', 'a']))).toThrow(/identiques/);
+		expect(() => parseAdmin('place', admin([], ['A', '']))).toThrow(/besoin de son texte/);
+		expect(() => parseAdmin('place', admin([], Array.from({ length: 9 }, (_, i) => `T${i}`)))).toThrow(/entre 2 et 8/);
+		expect(() => parseAdmin('place', form([...zone(0.9), ['ztext', 'A'], ...zone(0.1), ['ztext', 'B']]))).toThrow(/mal dessinée/); // 0,9 + 0,2 > 1
+		expect(() => parseAdmin('place', form([['zx', '0.1'], ['ztext', 'A'], ['ztext', 'B']]))).toThrow(/incomplètes/);
+	});
+	it('+1 par zone juste, −1 par zone fausse si la perte est active, 0 pour une zone vide', () => {
+		expect(placeScore(['a', 'b', 'c'].map((_, i) => i), [0, 1, 2], true).score).toBe(1);
+		expect(placeScore([0, 2, null], [0, 1, 2], true)).toEqual({ good: 1, bad: 1, score: 0 });
+		expect(placeScore([2, 1, 0, null], [0, 1, 2, 3], true).score).toBe(-0.25); // 1 juste, 2 fausses, 1 vide
+		expect(placeScore([2, 1, 0, null], [0, 1, 2, 3], false).score).toBe(0.25); // sans perte
+		expect(placeScore([null, null, null], [0, 1, 2], true).score).toBe(0); // rien posé : ni gain ni perte
+	});
+	it('note la réponse du joueur, avec une perte seulement si l’admin l’a voulue', () => {
+		for (const penalty of [true, false]) {
+			const q = parseAdmin('place', admin(penalty ? [['penalty', 'on']] : []));
+			const c = q.config as PlaceConfig;
+			const right = scoreAnswer('place', c, q.solution, answerFor(c, ['Café', 'Thé', 'Lait']));
+			expect(right.score).toBe(1); // parfait : play.ts le compte comme « juste » (score >= 1)
+			const mixed = scoreAnswer('place', c, q.solution, answerFor(c, ['Thé', 'Café', null])); // 2 fausses, 1 vide
+			expect(mixed.score).toBeCloseTo(penalty ? -2 / 3 : 0);
+			expect(scoreAnswer('place', c, q.solution, answerFor(c, ['Café', null, null])).score).toBeCloseTo(1 / 3);
+		}
+	});
+	it('refuse une réponse mal formée ou vide', () => {
+		const q = parseAdmin('place', admin());
+		const c = q.config as PlaceConfig;
+		const bad = (entries: string[]) => () => scoreAnswer('place', c, q.solution, form(entries.map((v) => ['place', v] as [string, string])));
+		expect(bad(['', '', ''])).toThrow(/au moins un texte/);
+		expect(bad(['0', '0', ''])).toThrow(/qu’une fois/);
+		expect(bad(['0', '1'])).toThrow(BadAnswer); // il manque une zone
+		expect(bad(['0', '1', '5'])).toThrow(BadAnswer);
+		expect(bad(['0', '1', 'x'])).toThrow(BadAnswer);
+	});
+	it('affiche la réponse zone par zone, « — » pour une zone vide', () => {
+		const q = parseAdmin('place', admin());
+		const c = q.config as PlaceConfig;
+		const r = scoreAnswer('place', c, q.solution, answerFor(c, ['Café', null, 'Thé']));
+		expect(answerText('place', c, r.value)).toBe('1 → Café · 2 → — · 3 → Thé');
+		expect(answerText('place', c, null)).toBe('?');
+	});
+	it('reconnaît une question inchangée malgré un autre mélange, pas un changement de texte ou de pénalité', () => {
+		const a = parseAdmin('place', admin([['penalty', 'on']]));
+		expect(sameShuffledQuestion('place', a, parseAdmin('place', admin([['penalty', 'on']])))).toBe(true);
+		expect(sameShuffledQuestion('place', a, parseAdmin('place', admin()))).toBe(false);
+		expect(sameShuffledQuestion('place', a, parseAdmin('place', admin([['penalty', 'on']], ['Café', 'Thé', 'Lait chaud'])))).toBe(false);
+	});
+});
+
+describe('Frise chronologique', () => {
+	const rows = (r: [string, string][]) => form(r.flatMap(([i, y]) => [['item', i], ['year', y]] as [string, string][]));
+	const sample = () => rows([['Mur de Berlin', '1989'], ['Alunissage', '1969'], ['Fin de la guerre', '1945'], ['Internet public', '1991']]);
+	it('trie les événements saisis en vrac et mélange l’affichage', () => {
+		const q = parseAdmin('timeline', sample());
+		const c = q.config as OrderConfig;
+		const s = q.solution as OrderSolution & { years: number[] };
+		expect(s.order.map((i) => c.items[i])).toEqual(['Fin de la guerre', 'Alunissage', 'Mur de Berlin', 'Internet public']);
+		expect(s.years).toEqual([1945, 1969, 1989, 1991]);
+		expect([...c.items].sort()).toEqual(['Alunissage', 'Fin de la guerre', 'Internet public', 'Mur de Berlin']);
+		expect(solutionText('timeline', c, s)).toBe('1945 · Fin de la guerre → 1969 · Alunissage → 1989 · Mur de Berlin → 1991 · Internet public');
+	});
+	it('note comme « ordre » : une part par événement à la bonne place', () => {
+		const q = parseAdmin('timeline', sample());
+		const c = q.config as OrderConfig;
+		const s = q.solution as OrderSolution;
+		const perfect = form([['order', s.order.join(',')]]);
+		expect(scoreAnswer('timeline', c, q.solution, perfect).score).toBe(1);
+		const swapped = [...s.order];
+		[swapped[0], swapped[1]] = [swapped[1], swapped[0]];
+		expect(scoreAnswer('timeline', c, q.solution, form([['order', swapped.join(',')]])).score).toBe(0.5);
+		expect(() => scoreAnswer('timeline', c, q.solution, form([['order', '0,0,1,2']]))).toThrow(BadAnswer);
+	});
+	it('accepte les années avant J.-C. et les affiche', () => {
+		const q = parseAdmin('timeline', rows([['Mort de César', '-44'], ['Naissance de Jésus', '0'], ['Chute de Rome', '476']]));
+		expect((q.solution as { years: number[] }).years).toEqual([-44, 0, 476]);
+		expect(fmtYear(-44)).toBe('44 av. J.-C.');
+		expect(fmtYear(1969)).toBe('1969');
+	});
+	it('refuse une frise ambiguë ou incomplète', () => {
+		expect(() => parseAdmin('timeline', rows([['A', '1990'], ['B', '2000']]))).toThrow(/entre 3 et 6/);
+		expect(() => parseAdmin('timeline', rows([['A', '1990'], ['B', '1990'], ['C', '2000']]))).toThrow(/même année/);
+		expect(() => parseAdmin('timeline', rows([['A', '1990'], ['B', 'vers 1995'], ['C', '2000']]))).toThrow(/entier/);
+		expect(() => parseAdmin('timeline', rows([['A', '1990'], ['B', ''], ['C', '2000'], ['D', '2001']]))).toThrow(/événement et de son année/);
+		expect(() => parseAdmin('timeline', rows([['A', '1990'], ['a', '1991'], ['C', '2000']]))).toThrow(/identiques/);
+	});
+	it('garde le mélange enregistré si rien ne change, mais pas si une année change', () => {
+		const a = parseAdmin('timeline', sample());
+		expect(sameShuffledQuestion('timeline', a, parseAdmin('timeline', sample()))).toBe(true);
+		expect(sameShuffledQuestion('timeline', a, parseAdmin('timeline', rows([['Mur de Berlin', '1989'], ['Alunissage', '1970'], ['Fin de la guerre', '1945'], ['Internet public', '1991']])))).toBe(false);
+	});
+});
+
+describe('Six Seven', () => {
+	it('10 s et 67 alternances par défaut, réglables', () => {
+		expect(parseAdmin('sixseven', form([])).config).toEqual({ seconds: 10, goal: 67 });
+		expect(parseAdmin('sixseven', form([['seconds', '20'], ['goal', '120']])).config).toEqual({ seconds: 20, goal: 120 });
+		expect(() => parseAdmin('sixseven', form([['seconds', '1']]))).toThrow(/durée/);
+		expect(() => parseAdmin('sixseven', form([['goal', '4']]))).toThrow(/objectif/);
+		expect(() => parseAdmin('sixseven', form([['goal', '67.5']]))).toThrow(BadAnswer);
+	});
+	it('points proportionnels aux alternances, plafonnés à l’objectif', () => {
+		expect(sixSevenScore(0, 67)).toBe(0);
+		expect(sixSevenScore(33.5, 67)).toBeCloseTo(0.5);
+		expect(sixSevenScore(67, 67)).toBe(1);
+		expect(sixSevenScore(120, 67)).toBe(1); // au-delà de l'objectif : toujours le maximum, pas plus
+	});
+	it('lit le résultat du joueur, refuse ce qu’une main ne peut pas faire', () => {
+		const q = parseAdmin('sixseven', form([])); // 10 s : 200 alternances maximum tolérées
+		const play = (v: string) => scoreAnswer('sixseven', q.config, q.solution, form([['count', v]]));
+		expect(play('67')).toMatchObject({ score: 1, correct: true, value: { count: 67 } });
+		expect(play('34')).toMatchObject({ correct: false });
+		expect(play('0').score).toBe(0);
+		expect(play('200').score).toBe(1);
+		expect(() => play('201')).toThrow(/invalide/);
+		expect(() => play('')).toThrow(BadAnswer);
+		expect(() => play('-3')).toThrow(BadAnswer);
+		expect(() => play('6.7')).toThrow(BadAnswer);
+		expect(answerText('sixseven', q.config, { count: 65 })).toBe('65 alternances');
+		expect(answerText('sixseven', q.config, { count: 1 })).toBe('1 alternance');
+		expect(solutionText('sixseven', q.config, q.solution)).toBe('67 alternances en 10 s pour le maximum de points');
+	});
+});
+
+describe('Tape-taupe, Simon, Pile à l’heure', () => {
+	it('valeurs par défaut et bornes', () => {
+		expect(parseAdmin('whack', form([])).config).toEqual({ seconds: 15, goal: 15 });
+		expect(parseAdmin('simon', form([])).config).toEqual({ goal: 8 });
+		expect(parseAdmin('timing', form([])).config).toEqual({ target: 7 });
+		expect(() => parseAdmin('whack', form([['seconds', '2']]))).toThrow(/entre 5 et 60/);
+		expect(() => parseAdmin('simon', form([['goal', '21']]))).toThrow(/entre 3 et 20/);
+		expect(() => parseAdmin('timing', form([['target', '0']]))).toThrow(/entre 1 et 60/);
+	});
+	it('taupes et manches : proportionnel, plafonné, refus des scores impossibles', () => {
+		const w = parseAdmin('whack', form([])); // 15 s : 90 taupes max tolérées
+		const wp = (v: string) => scoreAnswer('whack', w.config, w.solution, form([['count', v]]));
+		expect(wp('15')).toMatchObject({ score: 1, correct: true });
+		expect(wp('30').score).toBe(1);
+		expect(wp('0').score).toBe(0);
+		expect(() => wp('91')).toThrow(/invalide/);
+		expect(() => wp('')).toThrow(BadAnswer);
+		const s = parseAdmin('simon', form([])); // 8 manches
+		const sp = (v: string) => scoreAnswer('simon', s.config, s.solution, form([['count', v]]));
+		expect(sp('4').score).toBeCloseTo(0.5);
+		expect(sp('8')).toMatchObject({ score: 1, correct: true });
+		expect(() => sp('9')).toThrow(BadAnswer); // plus de manches que l'objectif : impossible
+		expect(answerText('whack', w.config, { count: 12 })).toBe('12 taupes');
+		expect(answerText('simon', s.config, { count: 1 })).toBe('1 manche');
+		expect(solutionText('whack', w.config, w.solution)).toBe('15 taupes en 15 s pour le maximum de points');
+		expect(solutionText('simon', s.config, s.solution)).toBe('8 manches pour le maximum de points');
+	});
+	it('chrono : maximum à 50 ms près, zéro à 1 s', () => {
+		expect(timingScore(7000, 7)).toBe(1);
+		expect(timingScore(7050, 7)).toBe(1);
+		expect(timingScore(6525, 7)).toBeCloseTo(0.55, 1); // 475 ms de trop après la tolérance de 50
+		expect(timingScore(8000, 7)).toBe(0);
+		expect(timingScore(1000, 7)).toBe(0);
+		const t = parseAdmin('timing', form([]));
+		const tp = (v: string) => scoreAnswer('timing', t.config, t.solution, form([['ms', v]]));
+		expect(tp('7030')).toMatchObject({ score: 1, correct: true, value: { ms: 7030 } });
+		expect(tp('7500').correct).toBe(false);
+		expect(() => tp('-5')).toThrow(BadAnswer);
+		expect(() => tp('7.5')).toThrow(BadAnswer);
+		expect(() => tp('')).toThrow(BadAnswer);
+		expect(answerText('timing', t.config, { ms: 7123 })).toBe('7,12 s');
+		expect(solutionText('timing', t.config, t.solution)).toBe('7 s pile');
 	});
 });

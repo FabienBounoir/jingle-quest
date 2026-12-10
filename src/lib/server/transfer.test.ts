@@ -52,6 +52,24 @@ describe('parseExport', () => {
 		const ana = valid() as ReturnType<typeof valid> & { questions: unknown[] };
 		ana.questions.push({ type: 'anagram', text: 'Anagramme', list: null, correct: [], config: { letters: 'LEON', words: [4] }, solution: { word: 'NOEL', display: 'Noël' }, day: null, image: null, image2: null });
 		expect(parseExport(ana).questions[1]).toMatchObject({ type: 'anagram', solution: { word: 'NOEL', display: 'Noël' }, image2: null });
+		const place = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+		place.questions.push({
+			type: 'place', text: 'Où ?', list: null, correct: [], day: null, image: { mime: 'image/png', base64: png },
+			config: { zones: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { x: 0.5, y: 0.5, w: 0.2, h: 0.2 }], texts: ['Thé', 'Café'], penalty: false }, solution: { answer: [1, 0] }
+		});
+		const pl = parseExport(place).questions[1] as unknown as { config: { texts: string[]; penalty: boolean }; solution: { answer: number[] } };
+		expect(pl.solution.answer.map((t) => pl.config.texts[t])).toEqual(['Café', 'Thé']); // remélangé, mais zone 1 = « Café »
+		expect(pl.config.penalty).toBe(false);
+		// Frise + audio : la frise est retriée à l'import, l'audio perd son étiquette ID3 et un faux MP3 est refusé.
+		const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 4]), Buffer.from('TIT2'), Buffer.from([0xff, 0xfb, 0x90, 0x00, 1, 2])]).toString('base64');
+		const tl = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+		tl.questions.push({ type: 'timeline', text: 'Quand ?', list: null, correct: [], day: null, image: null, audio: { mime: 'audio/mpeg', base64: mp3 }, config: { items: ['B', 'A', 'C'] }, solution: { order: [1, 0, 2], years: [1990, 2000, 2010] } });
+		const t = parseExport(tl).questions[1] as unknown as { solution: { order: number[]; years: number[] }; config: { items: string[] }; audio: { buf: Buffer; mime: string } };
+		expect(t.solution.order.map((i) => t.config.items[i])).toEqual(['A', 'B', 'C']);
+		expect(t.audio.buf.equals(Buffer.from([0xff, 0xfb, 0x90, 0x00, 1, 2]))).toBe(true);
+		const fake = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+		fake.questions.push({ type: 'choice', text: 'QCM ?', list: null, correct: [], config: { options: ['A', 'B'] }, solution: { correct: 0 }, day: null, image: null, audio: { mime: 'audio/mpeg', base64: Buffer.from('pas un mp3').toString('base64') } });
+		expect(() => parseExport(fake)).toThrow(/audio illisible/);
 		const zone = valid() as ReturnType<typeof valid> & { questions: unknown[] };
 		zone.questions.push({ type: 'zone', text: 'Où ?', list: null, correct: [], config: {}, solution: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, day: null, image: null });
 		expect(() => parseExport(zone)).toThrow(/besoin de son image/);

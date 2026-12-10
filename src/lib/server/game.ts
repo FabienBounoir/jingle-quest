@@ -4,11 +4,13 @@ import { localParts, zonedTime } from './tz';
 export type Scoring = { pointsCorrect: number; pointsCatchup: number; bonusMax: number; bonusMinutes: number };
 
 /**
- * Points d'une réponse notée `score` (0 à 1 : estimation et ordre donnent des points partiels).
+ * Points d'une réponse notée `score` (0 à 1 : estimation et ordre donnent des points partiels ; négatif
+ * pour « placer », où une erreur coûte : la perte est au tarif de base, sans bonus de rapidité).
  * Bonus de rapidité linéaire, de bonusMax à 0 sur bonusMinutes, le jour J seulement, au prorata du score.
  */
 export function points(score: number, sameDay: boolean, elapsedMs: number, s: Scoring): number {
-	if (score <= 0) return 0;
+	if (score === 0) return 0;
+	if (score < 0) return Math.round(score * (sameDay ? s.pointsCorrect : s.pointsCatchup)) || 0; // || 0 : jamais -0
 	if (!sameDay) return Math.round(score * s.pointsCatchup);
 	return Math.round(score * (s.pointsCorrect + bonusAt(elapsedMs, s)));
 }

@@ -47,6 +47,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			text: q.text,
 			hasImage: q.hasImage,
 			hasImage2: q.hasImage2,
+			hasAudio: q.hasAudio,
 			listName: q.listName,
 			config: q.config,
 			// Inutile d'envoyer 2 000 noms à qui ne peut plus répondre.

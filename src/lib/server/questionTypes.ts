@@ -8,6 +8,7 @@ import { randomInt } from 'node:crypto';
 import { fold } from '$lib/text';
 import { ANAGRAM_MAX, ANAGRAM_MIN, WORD_MAX, WORD_MIN, WORD_POINTS, WORD_TRIES, normalizeWord } from '$lib/word';
 import type { QuestionType } from './db/schema';
+import { PLACE_MAX, PLACE_MIN, PLACE_TEXT_MAX } from '$lib/place';
 import { ZOOM_CROPS, ZOOM_STEPS_MAX, ZOOM_STEPS_MIN } from '$lib/blur';
 
 export class BadAnswer extends Error {}
@@ -37,6 +38,60 @@ export type AnagramConfig = { letters: string; words: number[] };
 /** `word` : lettres seules, pour comparer ; `display` : la réponse telle que saisie par l'admin. */
 export type AnagramSolution = { word: string; display: string };
 
+/**
+ * `zones` : rectangles numérotés dans l'ordre de l'admin ; `texts` : les textes à poser, DÉJÀ mélangés
+ * (un par zone) ; `penalty` : une mauvaise place retire des points (sinon elle ne coûte rien).
+ */
+export type PlaceConfig = { zones: ZoneSolution[]; texts: string[]; penalty: boolean };
+/** answer[z] = indice dans `texts` du texte qui va dans la zone z. */
+export type PlaceSolution = { answer: number[] };
+
+/** Frise : `items` mélangés comme « order » ; `order` = indices dans le bon ordre chronologique ; `years[k]` = année du k-ième. */
+export type TimelineSolution = OrderSolution & { years: number[] };
+export const TIMELINE_MIN = 3;
+export const TIMELINE_MAX = 6;
+/** « 1969 », « 44 av. J.-C. » : une année négative est avant notre ère. */
+export const fmtYear = (y: number) => (y < 0 ? `${-y} av. J.-C.` : String(y));
+
+/**
+ * Six Seven : jeu de rythme. On alterne ← et → (ou deux paumes au doigt) pendant `seconds` secondes ; chaque
+ * alternance compte ; les points montent jusqu'à `goal` alternances (le maximum). Rien de secret : pas de solution.
+ */
+export type SixSevenConfig = { seconds: number; goal: number };
+export const SIXSEVEN_SECONDS = { min: 3, max: 60, def: 10 };
+export const SIXSEVEN_GOAL = { min: 5, max: 500, def: 67 };
+/** Cadence humaine maximale tolérée (alternances par seconde) : au-delà, le résultat est refusé (script). */
+export const SIXSEVEN_MAX_RATE = 20;
+/** Part des points : linéaire jusqu'à l'objectif, puis plafonnée. */
+export const sixSevenScore = (count: number, goal: number) => Math.min(1, count / goal);
+
+/** Entier dans [min, max] lu dans le formulaire ; vide = défaut. */
+type IntRange = { min: number; max: number; def: number };
+function readInt(fd: FormData, k: string, r: IntRange, err: string) {
+	const raw = String(fd.get(k) ?? '').trim();
+	const v = raw === '' ? r.def : Number(raw);
+	if (!Number.isInteger(v) || v < r.min || v > r.max) throw new BadAnswer(`${err} entre ${r.min} et ${r.max}.`);
+	return v;
+}
+
+/** Tape-taupe : 9 trous, une taupe à la fois ; chaque taupe touchée compte, les points montent jusqu'à `goal`. */
+export type WhackConfig = { seconds: number; goal: number };
+export const WHACK_SECONDS: IntRange = { min: 5, max: 60, def: 15 };
+export const WHACK_GOAL: IntRange = { min: 3, max: 100, def: 15 };
+/** Cadence humaine maximale tolérée (taupes par seconde). */
+export const WHACK_MAX_RATE = 6;
+/** Simon : répéter une séquence de couleurs qui s'allonge ; les points montent jusqu'à `goal` manches réussies. */
+export type SimonConfig = { goal: number };
+export const SIMON_GOAL: IntRange = { min: 3, max: 20, def: 8 };
+/** Pile à l'heure : arrêter un chrono caché à `target` secondes ; les points baissent avec l'écart. */
+export type TimingConfig = { target: number };
+export const TIMING_TARGET: IntRange = { min: 1, max: 60, def: 7 };
+/** Écart (ms) toléré pour le maximum, et écart à partir duquel on ne gagne plus rien. */
+export const TIMING_PERFECT_MS = 50;
+export const TIMING_ZERO_MS = 1000;
+export const timingScore = (ms: number, target: number) => Math.max(0, Math.min(1, 1 - (Math.abs(ms - target * 1000) - TIMING_PERFECT_MS) / (TIMING_ZERO_MS - TIMING_PERFECT_MS)));
+const ratio = (n: number, goal: number) => Math.min(1, n / goal);
+
 /** Types avec config + solution propres (liste, photo floue et zoom passent par question_answers). */
 export type TypedQuestion = Exclude<QuestionType, 'list' | 'blur' | 'zoom'>;
 
@@ -51,7 +106,13 @@ export const TYPE_LABELS: Record<QuestionType, string> = {
 	zoom: 'Zoom mystère',
 	pin: 'Viser juste',
 	word: 'Mot mystère',
-	anagram: 'Anagramme'
+	anagram: 'Anagramme',
+	place: 'Placer les textes sur l’image',
+	timeline: 'Frise chronologique',
+	sixseven: 'Six Seven (alterner ← →)',
+	whack: 'Tape-taupe',
+	simon: 'Simon (séquence de couleurs)',
+	timing: 'Pile à l’heure (chrono caché)'
 };
 
 // ---------- Admin : formulaire → config + solution ----------
@@ -187,6 +248,57 @@ export function parseAdmin(type: TypedQuestion, fd: FormData): { config: object;
 		if (new Set(word).size < 2) throw new BadAnswer('Anagramme : il faut au moins deux lettres différentes.');
 		return { config: { letters: shuffleLetters(word), words: parts.map((p) => p.length) } satisfies AnagramConfig, solution: { word, display } satisfies AnagramSolution };
 	}
+	if (type === 'sixseven') {
+		const seconds = readInt(fd, 'seconds', SIXSEVEN_SECONDS, 'Six Seven : durée en secondes');
+		const goal = readInt(fd, 'goal', SIXSEVEN_GOAL, 'Six Seven : objectif en alternances');
+		return { config: { seconds, goal } satisfies SixSevenConfig, solution: {} };
+	}
+	if (type === 'whack') {
+		const seconds = readInt(fd, 'seconds', WHACK_SECONDS, 'Tape-taupe : durée en secondes');
+		const goal = readInt(fd, 'goal', WHACK_GOAL, 'Tape-taupe : objectif de taupes');
+		return { config: { seconds, goal } satisfies WhackConfig, solution: {} };
+	}
+	if (type === 'simon') return { config: { goal: readInt(fd, 'goal', SIMON_GOAL, 'Simon : nombre de manches') } satisfies SimonConfig, solution: {} };
+	if (type === 'timing') return { config: { target: readInt(fd, 'target', TIMING_TARGET, 'Pile à l’heure : durée visée en secondes') } satisfies TimingConfig, solution: {} };
+	if (type === 'timeline') {
+		// Les événements sont saisis dans n'importe quel ordre, chacun avec son année : c'est le serveur qui trie.
+		const labels = fd.getAll('item').map((v) => String(v).trim().replace(/\s+/g, ' '));
+		const years = fd.getAll('year').map((v) => String(v).trim());
+		const rows = labels.map((l, i) => [l, years[i] ?? ''] as const).filter(([l, y]) => l || y);
+		if (rows.some(([l, y]) => !l || !y)) throw new BadAnswer('Frise : chaque ligne a besoin de son événement et de son année.');
+		if (rows.length < TIMELINE_MIN || rows.length > TIMELINE_MAX) throw new BadAnswer(`Frise : entre ${TIMELINE_MIN} et ${TIMELINE_MAX} événements.`);
+		if (rows.some(([l]) => l.length > 120)) throw new BadAnswer('Frise : 120 caractères maximum par événement.');
+		if (new Set(rows.map(([l]) => fold(l))).size !== rows.length) throw new BadAnswer('Frise : deux événements identiques.');
+		const ys = rows.map(([, y]) => (/^-?\d{1,4}$/.test(y) ? Number(y) : NaN));
+		if (ys.some((y) => Number.isNaN(y))) throw new BadAnswer('Frise : l’année est un entier (négatif pour avant J.-C.), ex. 1969.');
+		if (new Set(ys).size !== ys.length) throw new BadAnswer('Frise : deux événements de la même année, l’ordre serait ambigu.');
+		const chrono = rows.map((_, i) => i).sort((a, b) => ys[a] - ys[b]); // chrono[rank] = ligne saisie
+		const shown = shuffledOrder(rows.length); // élément affiché en k = rows[shown[k]]
+		return {
+			config: { items: shown.map((i) => rows[i][0]) } satisfies OrderConfig,
+			solution: { order: chrono.map((r) => shown.indexOf(r)), years: chrono.map((r) => ys[r]) } satisfies TimelineSolution
+		};
+	}
+	if (type === 'place') {
+		// Une ligne par zone : le rectangle (zx, zy, zw, zh en fractions) et son texte (ztext), dans l'ordre.
+		const col = (k: string) => fd.getAll(k).map(num);
+		const [xs, ys, ws, hs] = [col('zx'), col('zy'), col('zw'), col('zh')];
+		const answers = fd.getAll('ztext').map((v) => String(v).trim().replace(/\s+/g, ' '));
+		const n = answers.length;
+		if (n < PLACE_MIN || n > PLACE_MAX) throw new BadAnswer(`Placer : entre ${PLACE_MIN} et ${PLACE_MAX} zones.`);
+		if (![xs, ys, ws, hs].every((c) => c.length === n)) throw new BadAnswer('Placer : zones incomplètes, redessine-les.');
+		const zones = xs.map((x, i) => ({ x, y: ys[i], w: ws[i], h: hs[i] }));
+		if (!zones.every((z) => [z.x, z.y, z.w, z.h].every((v) => v >= 0 && v <= 1) && z.w >= 0.01 && z.h >= 0.01 && z.x + z.w <= 1.0001 && z.y + z.h <= 1.0001))
+			throw new BadAnswer('Placer : une zone est mal dessinée, redessine-la sur l’image.');
+		if (answers.some((a) => !a)) throw new BadAnswer('Placer : chaque zone a besoin de son texte.');
+		if (answers.some((a) => a.length > PLACE_TEXT_MAX)) throw new BadAnswer(`Placer : ${PLACE_TEXT_MAX} caractères maximum par texte.`);
+		if (new Set(answers.map(fold)).size !== n) throw new BadAnswer('Placer : deux textes identiques.');
+		const shown = shuffledOrder(n); // texte affiché en k = answers[shown[k]]
+		return {
+			config: { zones, texts: shown.map((i) => answers[i]), penalty: fd.get('penalty') === 'on' } satisfies PlaceConfig,
+			solution: { answer: answers.map((_, z) => shown.indexOf(z)) } satisfies PlaceSolution
+		};
+	}
 	// zone
 	const [x, y, w, h] = ['zx', 'zy', 'zw', 'zh'].map((k) => num(fd.get(k)));
 	const ok = [x, y, w, h].every((v) => v >= 0 && v <= 1) && w >= 0.01 && h >= 0.01 && x + w <= 1.0001 && y + h <= 1.0001;
@@ -199,11 +311,11 @@ export function parseAdmin(type: TypedQuestion, fd: FormData): { config: object;
  * l'ancien mélange au lieu d'en tirer un nouveau à chaque enregistrement.
  */
 export function sameShuffledQuestion(type: QuestionType, prev: { config: unknown; solution: unknown }, next: { config: unknown; solution: unknown }) {
-	if (type === 'order') {
-		const p = prev as { config: OrderConfig; solution: OrderSolution };
-		const n = next as { config: OrderConfig; solution: OrderSolution };
+	if (type === 'order' || type === 'timeline') {
+		const p = prev as { config: OrderConfig; solution: TimelineSolution };
+		const n = next as { config: OrderConfig; solution: TimelineSolution };
 		if (!p.config?.items || !p.solution?.order) return false;
-		const asText = (q: typeof p) => q.solution.order.map((i) => q.config.items[i]).join('\u0000');
+		const asText = (q: typeof p) => q.solution.order.map((i, rank) => `${q.config.items[i]}\u0001${q.solution.years?.[rank] ?? ''}`).join('\u0000');
 		return asText(p) === asText(n);
 	}
 	if (type === 'choice') {
@@ -224,6 +336,13 @@ export function sameShuffledQuestion(type: QuestionType, prev: { config: unknown
 		const n = next as { config: MatchConfig; solution: MatchSolution };
 		if (!p.config?.left || !p.solution?.pairs) return false;
 		const asText = (q: typeof p) => q.config.left.map((l, i) => `${l}\u0001${q.config.right[q.solution.pairs[i]]}`).join('\u0000');
+		return asText(p) === asText(n);
+	}
+	if (type === 'place') {
+		const p = prev as { config: PlaceConfig; solution: PlaceSolution };
+		const n = next as { config: PlaceConfig; solution: PlaceSolution };
+		if (!p.config?.zones || !p.config?.texts || !p.solution?.answer) return false;
+		const asText = (q: typeof p) => JSON.stringify([q.config.penalty, q.config.zones, q.solution.answer.map((t) => q.config.texts[t])]);
 		return asText(p) === asText(n);
 	}
 	return false;
@@ -260,6 +379,21 @@ export function numberScore(answer: number, target: number): number {
 }
 
 /**
+ * « Placer » : chaque zone bien remplie vaut +1, mal remplie −1 si `penalty` (sinon 0), vide 0.
+ * Part des points = total / nombre de zones, donc entre −1 et 1.
+ */
+export function placeScore(placed: (number | null)[], answer: number[], penalty: boolean) {
+	let good = 0;
+	let bad = 0;
+	placed.forEach((t, z) => {
+		if (t === null) return;
+		if (t === answer[z]) good++;
+		else bad++;
+	});
+	return { good, bad, score: (good - (penalty ? bad : 0)) / answer.length };
+}
+
+/**
  * Lit la réponse du joueur dans le formulaire et la note. Lève BadAnswer si elle est mal formée
  * (on ne compte jamais une réponse illisible comme une mauvaise réponse : le joueur peut corriger).
  */
@@ -276,7 +410,7 @@ export function scoreAnswer(type: TypedQuestion, config: unknown, solution: unkn
 		if (Number.isNaN(value) || Math.abs(value) > 1e12) throw new BadAnswer('Tape un nombre.');
 		return { score: numberScore(value, (solution as NumberSolution).value), value: { value } };
 	}
-	if (type === 'order') {
+	if (type === 'order' || type === 'timeline') {
 		const n = (config as OrderConfig).items.length;
 		const order = String(fd.get('order') ?? '')
 			.split(',')
@@ -310,6 +444,37 @@ export function scoreAnswer(type: TypedQuestion, config: unknown, solution: unkn
 		// Espaces, tirets, accents et casse ignorés : seules les lettres comptent.
 		return { score: normalizeWord(text) === (solution as AnagramSolution).word ? 1 : 0, value: { text } };
 	}
+	if (type === 'sixseven') {
+		const { seconds = SIXSEVEN_SECONDS.def, goal = SIXSEVEN_GOAL.def } = config as Partial<SixSevenConfig>;
+		const count = String(fd.get('count') ?? '').trim() === '' ? NaN : Number(fd.get('count'));
+		// Le décompte vient du navigateur : on refuse au moins ce qu'aucune main ne peut faire.
+		if (!Number.isInteger(count) || count < 0 || count > seconds * SIXSEVEN_MAX_RATE) throw new BadAnswer('Résultat invalide, recommence.');
+		return { score: sixSevenScore(count, goal), value: { count }, correct: count >= goal };
+	}
+	if (type === 'whack' || type === 'simon') {
+		const { seconds = WHACK_SECONDS.def, goal = 1 } = config as Partial<WhackConfig>;
+		const max = type === 'whack' ? seconds * WHACK_MAX_RATE : goal; // Simon : jamais plus de manches que l'objectif
+		const count = String(fd.get('count') ?? '').trim() === '' ? NaN : Number(fd.get('count'));
+		if (!Number.isInteger(count) || count < 0 || count > max) throw new BadAnswer('Résultat invalide, recommence.');
+		return { score: ratio(count, goal), value: { count }, correct: count >= goal };
+	}
+	if (type === 'timing') {
+		const { target = TIMING_TARGET.def } = config as Partial<TimingConfig>;
+		const ms = String(fd.get('ms') ?? '').trim() === '' ? NaN : Number(fd.get('ms'));
+		if (!Number.isInteger(ms) || ms < 0 || ms > 600_000) throw new BadAnswer('Résultat invalide, recommence.');
+		return { score: timingScore(ms, target), value: { ms }, correct: Math.abs(ms - target * 1000) <= TIMING_PERFECT_MS };
+	}
+	if (type === 'place') {
+		const c = config as PlaceConfig;
+		const n = c.texts.length;
+		// '' = zone laissée vide (ni gain ni perte).
+		const placed = fd.getAll('place').map((v) => (String(v) === '' ? null : Number(v)));
+		if (placed.length !== n || placed.some((t) => t !== null && (!Number.isInteger(t) || t < 0 || t >= n))) throw new BadAnswer('Réponse illisible, recharge la page.');
+		const used = placed.filter((t) => t !== null);
+		if (used.length === 0) throw new BadAnswer('Place au moins un texte.');
+		if (new Set(used).size !== used.length) throw new BadAnswer('Chaque texte ne se place qu’une fois.');
+		return { score: placeScore(placed, (solution as PlaceSolution).answer, c.penalty).score, value: { placed } };
+	}
 	const [x, y] = [num(fd.get('x')), num(fd.get('y'))];
 	if (![x, y].every((v) => v >= 0 && v <= 1)) throw new BadAnswer('Clique sur l’image.');
 	if (type === 'pin') {
@@ -332,10 +497,27 @@ export function answerText(type: TypedQuestion, config: unknown, value: unknown)
 	const v = (value ?? {}) as { choice?: number; value?: number; order?: number[]; pairs?: number[]; guesses?: string[]; text?: string };
 	if (type === 'choice') return (config as ChoiceConfig).options[v.choice ?? -1] ?? '?';
 	if (type === 'number') return fmtNumber(v.value ?? 0, (config as NumberConfig).unit);
-	if (type === 'order') return (v.order ?? []).map((i) => (config as OrderConfig).items[i]).join(' → ');
+	if (type === 'order' || type === 'timeline') return (v.order ?? []).map((i) => (config as OrderConfig).items[i]).join(' → ');
 	if (type === 'match') return matchText(config as MatchConfig, v.pairs ?? []);
 	if (type === 'word') return (v.guesses ?? []).join(' · ');
 	if (type === 'anagram') return v.text ?? '?';
+	if (type === 'sixseven') {
+		const n = (value as { count?: number } | null)?.count;
+		return n === undefined ? '?' : `${n} alternance${n > 1 ? 's' : ''}`;
+	}
+	if (type === 'whack' || type === 'simon') {
+		const n = (value as { count?: number } | null)?.count;
+		if (n === undefined) return '?';
+		return type === 'whack' ? `${n} taupe${n > 1 ? 's' : ''}` : `${n} manche${n > 1 ? 's' : ''}`;
+	}
+	if (type === 'timing') {
+		const ms = (value as { ms?: number } | null)?.ms;
+		return ms === undefined ? '?' : `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
+	}
+	if (type === 'place') {
+		const c = config as PlaceConfig;
+		return (value as { placed?: (number | null)[] } | null)?.placed?.map((t, z) => `${z + 1} → ${t === null ? '—' : (c.texts[t] ?? '?')}`).join(' · ') ?? '?';
+	}
 	return null;
 }
 
@@ -346,8 +528,20 @@ export function solutionText(type: TypedQuestion, config: unknown, solution: unk
 	if (type === 'choice') return (config as ChoiceConfig).options[(solution as ChoiceSolution).correct];
 	if (type === 'number') return fmtNumber((solution as NumberSolution).value, (config as NumberConfig).unit);
 	if (type === 'order') return (solution as OrderSolution).order.map((i) => (config as OrderConfig).items[i]).join(' → ');
+	if (type === 'sixseven') {
+		const { seconds = SIXSEVEN_SECONDS.def, goal = SIXSEVEN_GOAL.def } = config as Partial<SixSevenConfig>;
+		return `${goal} alternances en ${seconds} s pour le maximum de points`;
+	}
+	if (type === 'whack') {
+		const { seconds = WHACK_SECONDS.def, goal = WHACK_GOAL.def } = config as Partial<WhackConfig>;
+		return `${goal} taupes en ${seconds} s pour le maximum de points`;
+	}
+	if (type === 'simon') return `${(config as SimonConfig).goal} manches pour le maximum de points`;
+	if (type === 'timing') return `${(config as TimingConfig).target} s pile`;
+	if (type === 'timeline') return (solution as TimelineSolution).order.map((i, rank) => `${fmtYear((solution as TimelineSolution).years[rank])} · ${(config as OrderConfig).items[i]}`).join(' → ');
 	if (type === 'match') return matchText(config as MatchConfig, (solution as MatchSolution).pairs);
 	if (type === 'word') return (solution as WordSolution).word;
 	if (type === 'anagram') return (solution as AnagramSolution).display;
+	if (type === 'place') return (solution as PlaceSolution).answer.map((t, z) => `${z + 1} → ${(config as PlaceConfig).texts[t]}`).join(' · ');
 	return null;
 }

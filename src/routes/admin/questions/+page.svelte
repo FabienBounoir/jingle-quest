@@ -29,6 +29,7 @@
 						<span class="pill {q.correct ? 'green' : ''}">{q.correct} bonne{q.correct > 1 ? 's' : ''} réponse{q.correct > 1 ? 's' : ''}</span>
 					{/if}
 					{#if q.hasImage}<span class="pill">image</span>{/if}
+					{#if q.hasAudio}<span class="pill">♪ audio</span>{/if}
 					{#if q.answered}<span class="pill">{q.answered} réponse{q.answered > 1 ? 's' : ''} de joueurs</span>{/if}
 					{#if !q.day}
 						<form method="POST" action="?/practice" use:enhance>

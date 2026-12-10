@@ -45,7 +45,7 @@
 						<span class="when">{dayLabel(r.date)}</span>
 						<span class="pill">{TYPES[r.type]}</span>
 						{#if r.state !== 'today' && r.state !== 'catch'}<span class="pill state">{STATE[r.state].label}</span>{/if}
-						{#if r.points}<strong class="pts">+{r.points} pts</strong>{/if}
+						{#if r.points}<strong class="pts">{r.points > 0 ? '+' : '−'}{Math.abs(r.points)} pts</strong>{/if}
 					</div>
 					<p class="q">{r.text}</p>
 					<dl>

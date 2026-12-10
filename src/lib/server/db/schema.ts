@@ -74,15 +74,17 @@ export const listItems = pgTable(
  * zone (clic sur l'image), match (associer deux colonnes), blur (photo floue que le joueur défloute,
  * chaque niveau lui coûtant des points ; réponse dans une liste), zoom (zoom mystère : même principe en
  * dézoomant), pin (viser un point de l'image, points selon la distance), word (mot mystère façon Wordle),
- * anagram (lettres mélangées à remettre dans l'ordre).
+ * anagram (lettres mélangées à remettre dans l'ordre), place (textes à poser sur des zones de l'image ;
+ * une erreur peut retirer des points, une zone laissée vide ne coûte rien), timeline (frise : événements
+ * à remettre dans l'ordre chronologique), sixseven (rythme ← →), whack (tape-taupe), simon (séquence de couleurs), timing (chrono caché à arrêter pile).
  */
-export const QUESTION_TYPES = ['list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram'] as const;
+export const QUESTION_TYPES = ['list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram', 'place', 'timeline', 'sixseven', 'whack', 'simon', 'timing'] as const;
 /** Types dont la réponse se choisit dans une liste (bonnes réponses dans question_answers). */
 export const LIST_TYPES: readonly QuestionType[] = ['list', 'blur', 'zoom'];
 /** Types dont l'image se dévoile par niveaux, chacun coûtant des points (niveau dans `reveals`). */
 export const STAGED_TYPES: readonly QuestionType[] = ['blur', 'zoom'];
 /** Types qui n'ont pas de sens sans image. */
-export const IMAGE_TYPES: readonly QuestionType[] = ['zone', 'blur', 'zoom', 'pin'];
+export const IMAGE_TYPES: readonly QuestionType[] = ['zone', 'blur', 'zoom', 'pin', 'place'];
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export const questions = pgTable(
@@ -98,6 +100,9 @@ export const questions = pgTable(
 		/** 2e image, optionnelle, jamais dévoilée par niveaux (ex. la photo de l'objet à trouver sur le plan). */
 		image2: bytea('image2'),
 		image2Mime: text('image2_mime'),
+		/** Extrait audio optionnel (blind test), MP3 sans étiquettes ; servi par /audio/q/:id comme l'image. */
+		audio: bytea('audio'),
+		audioMime: text('audio_mime'),
 		/** Ce que voit le joueur (propositions du QCM, éléments mélangés, unité…). Cf. questionTypes.ts. */
 		config: jsonb('config').notNull().default({}),
 		/** La solution des types hors « list » (zoom : le point de départ). Ne quitte JAMAIS le serveur avant la fin de l'événement. */
@@ -105,7 +110,7 @@ export const questions = pgTable(
 		/** Proposée à l'entraînement (sans points). Ignoré tant que la question est rattachée à un jour. */
 		practice: boolean('practice').notNull().default(false)
 	},
-	(t) => [check('questions_type', sql`${t.type} in ('list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram')`)]
+	(t) => [check('questions_type', sql`${t.type} in ('list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram', 'place', 'timeline', 'sixseven', 'whack', 'simon', 'timing')`)]
 );
 
 /** Bonnes réponses d'une question (une ou plusieurs valeurs de sa liste). */
@@ -154,7 +159,7 @@ export const answers = pgTable(
 		/** Type « list » : la valeur choisie. Autres types : null, la réponse est dans `value`. */
 		itemId: integer('item_id').references(() => listItems.id),
 		value: jsonb('value'),
-		/** Part des points obtenue, de 0 à 1 (estimation et ordre donnent des points partiels). */
+		/** Part des points obtenue, de 0 à 1 (estimation et ordre donnent des points partiels). Négative pour « place » si les erreurs coûtent. */
 		score: real('score').notNull().default(0),
 		/** score === 1 : réponse parfaite (compte dans « bonnes réponses »). */
 		isCorrect: boolean('is_correct').notNull(),

@@ -63,7 +63,7 @@
 		</span>
 		<span class="num">{cell.num}</span>
 		<span class="foot">
-			{#if cell.state === 'ok' || cell.state === 'part'}+{cell.points} pts{:else if cell.state === 'ko'}raté…{:else if cell.state === 'catch'}à rattraper{:else}terminée{/if}
+			{#if cell.state === 'ok' || cell.state === 'part'}+{cell.points} pts{:else if cell.state === 'ko'}raté…{#if cell.points < 0} −{-cell.points} pts{/if}{:else if cell.state === 'catch'}à rattraper{:else}terminée{/if}
 		</span>
 	{/if}
 </svelte:element>

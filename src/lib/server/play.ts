@@ -4,7 +4,7 @@ import { answerLists, answers, days, db, listItems, questionAnswers, questions, 
 import { stagePoints } from '$lib/blur';
 import { atFullPoints, cellState, endOf, isSameDay, points, recap, scoringOf, type CellState } from './game';
 import { inArray } from 'drizzle-orm';
-import { BadAnswer, answerText, scoreAnswer, solutionText, type PinSolution, type Point, type TypedQuestion, type WordSolution, type ZoneSolution } from './questionTypes';
+import { BadAnswer, answerText, scoreAnswer, solutionText, type PinSolution, type PlaceSolution, type Point, type TypedQuestion, type WordSolution, type ZoneSolution } from './questionTypes';
 import { LIST_TYPES, STAGED_TYPES, type QuestionType } from './db/schema';
 import { answerKind } from '$lib/qtypes';
 import { WORD_TRIES, normalizeWord, wordMarks } from '$lib/word';
@@ -22,6 +22,8 @@ export type QuestionPayload = {
 	hasImage: boolean;
 	/** 2e image (ex. l'objet à trouver sur le plan), toujours montrée telle quelle. */
 	hasImage2: boolean;
+	/** Extrait audio (blind test), lu par un lecteur au-dessus de la question. */
+	hasAudio: boolean;
 	/** Types « list » et « blur » : nom de la liste et ses valeurs (autocomplétion). `id` est le jeton
 	 * aléatoire de la valeur, jamais son id en base (qui suit l'ordre de création, cf. schema.ts). */
 	listName: string | null;
@@ -53,6 +55,7 @@ function loadQuestion(id: number): Promise<CachedQuestion> {
 					text: questions.text,
 					mime: questions.imageMime,
 					mime2: questions.image2Mime,
+					audioMime: questions.audioMime,
 					listId: questions.listId,
 					listName: answerLists.name,
 					config: questions.config,
@@ -76,6 +79,7 @@ function loadQuestion(id: number): Promise<CachedQuestion> {
 				text: q.text,
 				hasImage: q.mime !== null,
 				hasImage2: q.mime2 !== null,
+				hasAudio: q.audioMime !== null,
 				listName: q.listName,
 				items: rows.map((r) => ({ id: r.token, label: r.label })),
 				config: q.config,
@@ -185,22 +189,24 @@ export async function myAnswerText(q: QuestionPayload, a: { itemId: number | nul
 /**
  * La solution, à n'appeler qu'une fois l'événement terminé : texte, rectangle d'une zone ou cible.
  */
-export async function reveal(questionId: number): Promise<{ text: string | null; zone: ZoneSolution | null; pin: Point | null }> {
+export async function reveal(questionId: number): Promise<{ text: string | null; zone: ZoneSolution | null; pin: Point | null; place: number[] | null }> {
 	const q = await loadQuestion(questionId);
 	const kind = answerKind(q.type, q.config);
-	if (kind === 'zone') return { text: null, zone: kindSecret(q) as ZoneSolution, pin: null };
+	if (kind === 'zone') return { text: null, zone: kindSecret(q) as ZoneSolution, pin: null, place: null };
 	if (kind === 'pin') {
 		const { x, y } = kindSecret(q) as PinSolution;
-		return { text: null, zone: null, pin: { x, y } };
+		return { text: null, zone: null, pin: { x, y }, place: null };
 	}
-	if (kind !== 'list') return { text: solutionText(kind, q.config, q.secret), zone: null, pin: null };
+	// Placer : le texte récapitule, `place` (texte de chaque zone) sert à corriger sur l'image.
+	if (kind === 'place') return { text: solutionText(kind, q.config, q.secret), zone: null, pin: null, place: (q.secret as PlaceSolution).answer };
+	if (kind !== 'list') return { text: solutionText(kind, q.config, q.secret), zone: null, pin: null, place: null };
 	const rows = await db
 		.select({ label: listItems.label })
 		.from(questionAnswers)
 		.innerJoin(listItems, eq(listItems.id, questionAnswers.itemId))
 		.where(eq(questionAnswers.questionId, questionId))
 		.orderBy(asc(listItems.label));
-	return { text: rows.map((r) => r.label).join(' · '), zone: null, pin: null };
+	return { text: rows.map((r) => r.label).join(' · '), zone: null, pin: null, place: null };
 }
 
 // ---------- Historique et bilan ----------

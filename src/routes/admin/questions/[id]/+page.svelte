@@ -4,23 +4,37 @@
 	import Notice from '$lib/components/Notice.svelte';
 	import ZoneEditor from '$lib/components/ZoneEditor.svelte';
 	import PointEditor from '$lib/components/PointEditor.svelte';
+	import PlaceEditor from '$lib/components/PlaceEditor.svelte';
 	import { ANAGRAM_MAX, ANAGRAM_MIN, WORD_MAX, WORD_MIN, WORD_POINTS } from '$lib/word';
 	import { dayLabel } from '$lib/dates';
 	import { ZOOM_CROPS, ZOOM_STEPS_MAX, ZOOM_STEPS_MIN, stagePoints } from '$lib/blur';
 	let { data, form } = $props();
 
+	// `group` : famille d'affichage ; `short` : une ligne sous le nom sur la tuile ; `hint` : explication complète.
+	const GROUPS = [
+		{ id: 'answer', name: 'Répondre' },
+		{ id: 'fun', name: 'Défis' },
+		{ id: 'sort', name: 'Classer et associer' },
+		{ id: 'image', name: 'Avec une image' }
+	] as const;
 	const TYPES = [
-		{ id: 'list', label: 'Liste', hint: 'autocomplétion dans une liste (collaborateurs, projets…)' },
-		{ id: 'choice', label: 'QCM', hint: '2 à 6 propositions à cliquer' },
-		{ id: 'number', label: 'Estimation', hint: 'un nombre, points selon la proximité' },
-		{ id: 'order', label: 'Ordre', hint: '3 à 5 éléments à remettre dans l’ordre' },
-		{ id: 'zone', label: 'Zone', hint: 'cliquer au bon endroit sur l’image' },
-		{ id: 'match', label: 'Associer', hint: '3 à 5 paires à relier' },
-		{ id: 'blur', label: 'Photo floue', hint: 'une photo pixellisée que le joueur défloute en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' },
-		{ id: 'zoom', label: 'Zoom mystère', hint: 'un détail de la photo en très gros plan, le joueur dézoome en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' },
-		{ id: 'pin', label: 'Viser juste', hint: 'cliquer le plus près possible d’un point de l’image (carte, plan…), points selon la distance' },
-		{ id: 'word', label: 'Mot mystère', hint: 'deviner un mot en 6 essais, façon Wordle ; moins de points à chaque essai' },
-		{ id: 'anagram', label: 'Anagramme', hint: 'remettre des lettres mélangées dans l’ordre pour retrouver un mot ou une expression' }
+		{ id: 'whack', group: 'fun', icon: '🐹', label: 'Tape-taupe', short: 'taper les taupes qui sortent', hint: 'tape-taupe : 9 trous, une taupe à la fois, le joueur en tape un maximum en temps limité ; les points montent jusqu’à un objectif' },
+		{ id: 'simon', group: 'fun', icon: '🎨', label: 'Simon', short: 'répéter la séquence', hint: 'Simon : répéter une séquence de couleurs qui s’allonge ; les points montent avec les manches réussies, la première erreur arrête' },
+		{ id: 'timing', group: 'fun', icon: '⏱️', label: 'Pile à l’heure', short: 'arrêter un chrono caché', hint: 'un chrono caché à arrêter le plus près possible de la durée visée ; les points baissent avec l’écart (plus rien au-delà d’une seconde)' },
+		{ id: 'sixseven', group: 'fun', icon: '🙌', label: 'Six Seven', short: 'alterner ← → à fond', hint: 'jeu de rythme : alterner ← et → (deux boutons sur téléphone) le plus vite possible pendant un temps limité ; les points montent jusqu’à un objectif d’alternances' },
+		{ id: 'list', group: 'answer', icon: '📋', label: 'Liste', short: 'cherche dans une liste', hint: 'autocomplétion dans une liste (collaborateurs, projets…)' },
+		{ id: 'choice', group: 'answer', icon: '✅', label: 'QCM', short: '2 à 6 propositions', hint: '2 à 6 propositions à cliquer' },
+		{ id: 'number', group: 'answer', icon: '⚖️', label: 'Estimation', short: 'un nombre, au plus près', hint: 'un nombre, points selon la proximité' },
+		{ id: 'word', group: 'answer', icon: '🟩', label: 'Mot mystère', short: 'façon Wordle, 6 essais', hint: 'deviner un mot en 6 essais, façon Wordle ; moins de points à chaque essai' },
+		{ id: 'anagram', group: 'answer', icon: '🔀', label: 'Anagramme', short: 'lettres à remettre', hint: 'remettre des lettres mélangées dans l’ordre pour retrouver un mot ou une expression' },
+		{ id: 'order', group: 'sort', icon: '🔢', label: 'Ordre', short: '3 à 5 éléments', hint: '3 à 5 éléments à remettre dans l’ordre' },
+		{ id: 'timeline', group: 'sort', icon: '🕰️', label: 'Frise', short: 'événements datés', hint: '3 à 6 événements datés que les joueurs remettent dans l’ordre chronologique' },
+		{ id: 'match', group: 'sort', icon: '🔗', label: 'Associer', short: '3 à 5 paires', hint: '3 à 5 paires à relier' },
+		{ id: 'zone', group: 'image', icon: '🖱️', label: 'Zone', short: 'cliquer au bon endroit', hint: 'cliquer au bon endroit sur l’image' },
+		{ id: 'pin', group: 'image', icon: '🎯', label: 'Viser juste', short: 'au plus près d’un point', hint: 'cliquer le plus près possible d’un point de l’image (carte, plan…), points selon la distance' },
+		{ id: 'place', group: 'image', icon: '🏷️', label: 'Placer', short: 'textes sur des zones', hint: 'poser des textes sur les bonnes zones d’une image ; une erreur peut retirer des points, une zone vide ne coûte rien' },
+		{ id: 'blur', group: 'image', icon: '🌫️', label: 'Photo floue', short: 'se défloute, coûte des points', hint: 'une photo pixellisée que le joueur défloute en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' },
+		{ id: 'zoom', group: 'image', icon: '🔍', label: 'Zoom mystère', short: 'on dézoome, coûte des points', hint: 'un détail de la photo en très gros plan, le joueur dézoome en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' }
 	] as const;
 
 	const q = $derived(data.question);
@@ -34,8 +48,8 @@
 	let filter = $state('');
 
 	// Autres types : état initialisé depuis la config et la solution enregistrées.
-	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin'; zoomSteps?: number[] };
-	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string; target?: Sol };
+	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin'; zoomSteps?: number[]; zones?: { x: number; y: number; w: number; h: number }[]; texts?: string[]; penalty?: boolean; seconds?: number; goal?: number; target?: number };
+	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string; target?: Sol; answer?: number[]; years?: number[] };
 	// svelte-ignore state_referenced_locally
 	const cfg0 = (data.question?.config ?? {}) as Cfg;
 	// svelte-ignore state_referenced_locally
@@ -66,6 +80,24 @@
 	// Photo floue, zoom en « viser juste » : la cible, sur la 2e image.
 	let target = $state(sol0.target?.x !== undefined && sol0.target.w === undefined ? { x: sol0.target.x, y: sol0.target.y! } : null);
 	let word = $state(sol0.display ?? sol0.word ?? '');
+	// Six Seven : durée de la partie et nombre d'alternances qui donne le maximum de points.
+	let sevenSeconds = $state(String(cfg0.seconds ?? 10));
+	let sevenGoal = $state(String(cfg0.goal ?? 67));
+	// Tape-taupe, Simon, Pile à l'heure.
+	let whackSeconds = $state(String(cfg0.seconds ?? 15));
+	let whackGoal = $state(String(cfg0.goal ?? 15));
+	let simonGoal = $state(String(cfg0.goal ?? 8));
+	let timingTarget = $state(String(cfg0.target ?? 7));
+	// Frise : événements et années, dans l'ordre chronologique (le serveur les trie, on peut les saisir en vrac).
+	let tlRows = $state(
+		pad(
+			sol0.order && cfg0.items ? sol0.order.map((i) => cfg0.items![i]) : [],
+			6
+		).map((item, i) => ({ item, year: item && sol0.years?.[i] !== undefined ? String(sol0.years[i]) : '' }))
+	);
+	// Placer : chaque zone avec son texte juste (la config stocke les textes mélangés, la solution dit lequel va où).
+	let placeZones = $state((cfg0.zones ?? []).map((z, i) => ({ ...z, text: cfg0.texts?.[sol0.answer?.[i] ?? -1] ?? '' })));
+	let placePenalty = $state(cfg0.penalty ?? true);
 	let newImage = $state<string | null>(null);
 	let newImage2 = $state<string | null>(null);
 	const image2Src = $derived(newImage2 ?? (data.question?.hasImage2 ? `/img/q/${data.question.id}?n=2` : null));
@@ -80,13 +112,13 @@
 		const f = (e.currentTarget as HTMLInputElement).files?.[0];
 		if (newImage) URL.revokeObjectURL(newImage);
 		newImage = f ? URL.createObjectURL(f) : null;
-		if (f) [zone, point] = [onImage2 ? zone : null, null]; // nouvelle image : la zone ou le point sont à replacer
+		if (f) [zone, point, placeZones] = [onImage2 ? zone : null, null, []]; // nouvelle image : zones et points sont à replacer
 	}
 	const staged = $derived(type === 'blur' || type === 'zoom');
 	const onImage2 = $derived(staged && answer !== 'list');
 	const listLike = $derived(type === 'list' || (staged && answer === 'list'));
-	const needsImage = $derived(type === 'zone' || type === 'blur' || type === 'zoom' || type === 'pin');
-	const drawnOn = $derived(type === 'zone' || type === 'zoom' || type === 'pin'); // l'image s'affiche dans l'éditeur
+	const needsImage = $derived(type === 'zone' || type === 'blur' || type === 'zoom' || type === 'pin' || type === 'place');
+	const drawnOn = $derived(type === 'zone' || type === 'zoom' || type === 'pin' || type === 'place'); // l'image s'affiche dans l'éditeur
 	const canSave = $derived(!listLike || selected.length > 0);
 
 
@@ -116,22 +148,34 @@
 {#if page.url.searchParams.has('created') && !form}<p class="notice ok" role="status">Quête créée !</p>{/if}
 <Notice {form} />
 
-<form method="POST" action="?/save" enctype="multipart/form-data" use:enhance={() => ({ update }) => update({ reset: false })} class="cols">
-		<section class="card stack main-col" aria-label="Contenu de la question">
-			<fieldset class="types">
-				<legend class="hand">type de question</legend>
-				<div class="row">
-					{#each TYPES as t (t.id)}
-						<label class="type" class:on={type === t.id} title={t.hint}>
-							<input type="radio" name="type" value={t.id} bind:group={type} disabled={locked && type !== t.id} />
-							{t.label}
-						</label>
-					{/each}
-				</div>
-				<p class="muted">{TYPES.find((t) => t.id === type)?.hint}</p>
-			</fieldset>
+<form method="POST" action="?/save" enctype="multipart/form-data" use:enhance={() => ({ update }) => update({ reset: false })} class="wizard">
+		{#if locked}
+			<p class="notice error">{q?.answered} joueur(s) ont déjà répondu : le type et la solution sont figés.</p>
+		{/if}
 
-			<div class="grid2">
+		<section class="card step" aria-labelledby="s1">
+			<h2 class="step-title" id="s1"><span class="n">1</span> Quel type de quête ?</h2>
+			{#each GROUPS as g (g.id)}
+				<div class="grp">
+					<p class="hand grp-name">{g.name}</p>
+					<div class="tiles">
+						{#each TYPES.filter((t) => t.group === g.id) as t (t.id)}
+							<label class="tile" class:on={type === t.id} class:off={locked && type !== t.id} title={t.hint}>
+								<input type="radio" name="type" value={t.id} bind:group={type} disabled={locked && type !== t.id} />
+								<span class="ico" aria-hidden="true">{t.icon}</span>
+								<strong>{t.label}</strong>
+								<small>{t.short}</small>
+							</label>
+						{/each}
+					</div>
+				</div>
+			{/each}
+			<p class="explain">{TYPES.find((t) => t.id === type)?.hint}</p>
+		</section>
+
+		<section class="card step stack" aria-labelledby="s2">
+			<h2 class="step-title" id="s2"><span class="n">2</span> La question</h2>
+<div class="grid2">
 				<label class="field">
 					<span>jour</span>
 					<select name="day" value={data.prefillDay}>
@@ -151,6 +195,15 @@
 				<textarea name="text" rows="3" maxlength="500" required placeholder="Quel collaborateur a…">{q?.text ?? ''}</textarea>
 			</label>
 
+		</section>
+
+		<details class="card step media" open={needsImage || onImage2 || !!q?.hasImage || !!q?.hasImage2 || !!q?.hasAudio}>
+			<summary class="step-title">
+				<span class="n">3</span> Médias
+				<span class="muted sum">image · 2e image · audio</span>
+				{#if needsImage}<span class="pill gold">image obligatoire</span>{:else if onImage2}<span class="pill gold">2e image obligatoire</span>{/if}
+			</summary>
+			<div class="media-grid">
 			<div class="field">
 				<span>{needsImage ? 'l’image (obligatoire)' : 'une image ? (optionnel)'}</span>
 				<div class="row">
@@ -174,6 +227,21 @@
 				</p>
 			</div>
 
+			<div class="field">
+				<span>un extrait audio ? (blind test, optionnel)</span>
+				<div class="row">
+					{#if q?.hasAudio}<audio controls preload="none" src="/audio/q/{q.id}" aria-label="Extrait audio actuel"></audio>{/if}
+					<input type="file" name="audio" accept="audio/mpeg,.mp3" />
+					{#if q?.hasAudio}<label class="check"><input type="checkbox" name="removeAudio" /> retirer l'audio</label>{/if}
+				</div>
+				<p class="muted">MP3, 3 Mo maximum (10 à 20 s suffisent). Titre et artiste du fichier sont effacés. Pour un blind test, choisis QCM ou Liste comme type de question : le joueur écoute puis répond.</p>
+			</div>
+
+			</div>
+		</details>
+
+		<section class="card step stack" aria-labelledby="s4">
+			<h2 class="step-title" id="s4"><span class="n">4</span> La réponse</h2>
 			{#if staged}
 				<fieldset class="types">
 					<legend class="hand">comment répondre ?</legend>
@@ -233,12 +301,6 @@
 					<input type="hidden" name="listId" value={listId} />
 				</div>
 	{/if}
-		</section>
-
-		<section class="card stack side-col" aria-labelledby="ok-title">
-			{#if locked}
-				<p class="notice error">{q?.answered} joueur(s) ont déjà répondu : le type et la solution sont figés.</p>
-			{/if}
 			{#if listLike}
 			{#if data.lists.length === 0}
 				<h2 id="ok-title">Bonnes réponses</h2>
@@ -325,6 +387,54 @@
 			{:else if type === 'zone'}
 				<h2 id="ok-title">La bonne zone</h2>
 				<ZoneEditor src={imageSrc} bind:rect={zone} disabled={locked} />
+			{:else if type === 'sixseven'}
+				<h2 id="ok-title">Le défi</h2>
+				<div class="grid2">
+					<label class="field"><span>durée de la partie (secondes)</span><input type="number" name="seconds" min="3" max="60" bind:value={sevenSeconds} readonly={locked} /></label>
+					<label class="field"><span>alternances pour le maximum de points</span><input type="number" name="goal" min="5" max="500" bind:value={sevenGoal} readonly={locked} /></label>
+				</div>
+				<p class="muted">
+					Le joueur alterne ← et → (deux gros boutons sur téléphone) le plus vite possible avant la fin du chrono ; il s'échauffe d'abord autant qu'il veut, puis joue une seule partie notée.
+					Points proportionnels au nombre d'alternances, plafonnés à l'objectif : avec {sevenGoal || '…'} alternances ou plus en {sevenSeconds || '…'} s, c'est le maximum. Défaut : 67 alternances en 10 s.
+					Le décompte vient du navigateur du joueur : un score impossible à une main humaine (plus de 20 par seconde) est refusé, mais ce n'est pas infalsifiable.
+				</p>
+			{:else if type === 'whack'}
+				<h2 id="ok-title">Le défi</h2>
+				<div class="grid2">
+					<label class="field"><span>durée de la partie (secondes)</span><input type="number" name="seconds" min="5" max="60" bind:value={whackSeconds} readonly={locked} /></label>
+					<label class="field"><span>taupes pour le maximum de points</span><input type="number" name="goal" min="3" max="100" bind:value={whackGoal} readonly={locked} /></label>
+				</div>
+				<p class="muted">
+					9 trous, une taupe à la fois (elle reste moins d'une seconde) ; taper à côté ne coûte rien. Essais libres, puis une seule partie notée.
+					Points proportionnels aux taupes touchées, plafonnés à l'objectif. Défaut : 15 taupes en 15 s. Décompte fait par le navigateur du joueur (plus de 6 taupes par seconde refusé).
+				</p>
+			{:else if type === 'simon'}
+				<h2 id="ok-title">Le défi</h2>
+				<label class="field"><span>manches pour le maximum de points</span><input type="number" name="goal" min="3" max="20" bind:value={simonGoal} readonly={locked} /></label>
+				<p class="muted">
+					Le joueur regarde une séquence de couleurs puis la répète ; elle s'allonge d'une couleur à chaque manche. Une seule partie, la première erreur l'arrête.
+					Points proportionnels aux manches réussies, maximum à {simonGoal || '…'} manches. Défaut : 8. Chaque case a une couleur, un symbole (▲ ● ■ ★) et sa note de musique (jouée en montrant la séquence et au toucher), donc le jeu reste lisible sans le son comme sans les couleurs.
+				</p>
+			{:else if type === 'timing'}
+				<h2 id="ok-title">Le défi</h2>
+				<label class="field"><span>durée visée (secondes)</span><input type="number" name="target" min="1" max="60" bind:value={timingTarget} readonly={locked} /></label>
+				<p class="muted">
+					Le chrono est visible à l'essai, caché pour la partie notée : le joueur l'arrête quand il pense être à {timingTarget || '…'} s. À 0,05 s près = 100 %, puis les points baissent jusqu'à 0 à 1 s d'écart. Défaut : 7 s.
+					Le temps est mesuré par le navigateur du joueur : ce n'est pas infalsifiable.
+				</p>
+			{:else if type === 'timeline'}
+				<h2 id="ok-title">Les événements</h2>
+				<p class="hand" style="margin: 0">3 à 6 événements avec leur année, dans l’ordre que tu veux</p>
+				{#each tlRows as _, i (i)}
+					<div class="opt-row pair">
+						<input type="text" name="item" bind:value={tlRows[i].item} maxlength="120" placeholder="Événement {i + 1}{i < 3 ? '' : ' (opt.)'}" aria-label="Événement {i + 1}" readonly={locked} />
+						<input type="text" name="year" inputmode="numeric" bind:value={tlRows[i].year} maxlength="5" placeholder="Année" aria-label="Année de l’événement {i + 1}" style="max-width: 110px" readonly={locked} />
+					</div>
+				{/each}
+				<p class="muted">Les joueurs les voient mélangés et les classent du plus ancien au plus récent ; les années sont dévoilées à la fin. Année négative = avant J.-C. Deux événements ne peuvent pas avoir la même année. Points selon le nombre d’événements à la bonne place.</p>
+			{:else if type === 'place'}
+				<h2 id="ok-title">Les zones et leurs textes</h2>
+				<PlaceEditor src={imageSrc} bind:zones={placeZones} bind:penalty={placePenalty} disabled={locked} />
 			{:else if type === 'pin'}
 				<h2 id="ok-title">La cible</h2>
 				<PointEditor src={imageSrc} bind:point disabled={locked} hint="Clique sur l'endroit exact à viser." />
@@ -373,10 +483,35 @@
 	.back { color: var(--white); font-family: var(--font-hand); font-size: 20px; }
 	h1 { font-size: clamp(30px, 6vw, 40px); }
 	h2 { font-size: 22px; }
-	.cols { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
-	.main-col { flex: 3 1 420px; min-width: 0; }
-	.side-col { flex: 2 1 300px; min-width: 0; background: var(--white); transform: rotate(0.6deg); }
-	.actions { flex: 1 1 100%; }
+	.wizard { max-width: 900px; display: flex; flex-direction: column; gap: 22px; }
+	.step { margin: 0; }
+	.step-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 14px; font: 700 26px var(--font-title); }
+	.step.stack .step-title { margin-bottom: 0; }
+	.n { flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 3.5px solid var(--ink); border-radius: 50%; background: var(--gold); box-shadow: 0 3px 0 var(--ink); font: 700 18px var(--font-title); }
+	.sum { font: 400 15px var(--font-body); }
+	/* Type : des tuiles rangées par famille, la sélection ressort. */
+	.grp + .grp { margin-top: 14px; }
+	.grp-name { margin: 0 0 6px; font-size: 20px; }
+	.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px; }
+	.tile { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border: 3px solid var(--ink); border-radius: 16px; background: var(--white); cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; }
+	.tile:hover:not(.off) { transform: translateY(-2px); box-shadow: 0 4px 0 var(--ink); }
+	.tile.on { background: var(--gold); box-shadow: 0 4px 0 var(--ink); transform: translateY(-2px); }
+	.tile.off { opacity: 0.45; cursor: not-allowed; }
+	.tile:focus-within { outline: 4px solid var(--gold); outline-offset: 2px; }
+	.tile input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+	.tile .ico { font-size: 26px; line-height: 1.1; }
+	.tile strong { font: 700 17px var(--font-title); }
+	.tile small { font-size: 13px; line-height: 1.2; opacity: 0.8; }
+	.explain { margin: 14px 0 0; padding: 10px 14px; border: 3px dashed var(--ink); border-radius: 14px; background: var(--paper); }
+	/* Médias : repliés quand ils ne servent pas, trois cartes côte à côte sinon. */
+	.media > summary { margin: 0; cursor: pointer; list-style: none; }
+	.media > summary::-webkit-details-marker { display: none; }
+	.media > summary::after { content: '▾'; margin-left: auto; transition: transform 0.15s; }
+	.media[open] > summary::after { transform: rotate(180deg); }
+	.media[open] > summary { margin-bottom: 14px; }
+	.media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; align-items: start; }
+	.media-grid > .field { padding: 12px; border: 3px solid var(--ink); border-radius: 16px; background: var(--paper); min-width: 0; }
+	.actions { position: sticky; bottom: 12px; z-index: 5; padding: 10px 14px; border: 3.5px solid var(--ink); border-radius: 20px; background: var(--paper); box-shadow: 0 5px 0 var(--ink); }
 	.thumb { max-height: 90px; border: 3px solid var(--ink); border-radius: 12px; }
 	.chips { min-height: 40px; }
 	.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--green); font-family: var(--font-title); font-weight: 600; }
