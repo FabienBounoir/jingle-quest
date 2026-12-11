@@ -48,6 +48,11 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		const last = stagePoints(q.config).length - 1;
 		const previewStage = practice || (locals.isAdmin && !open) ? Math.max(0, Number(url.searchParams.get('stage')) || 0) : null;
 		const stage = ended && !practice ? last : Math.min(last, previewStage ?? (await revealStage(locals.user!.id, id)));
+		// Triche : ?stage trafiqué à la main par un joueur (le vrai site met toujours le bon niveau). Sans effet, juste tracé.
+		const asked = url.searchParams.get('stage');
+		if (!locals.isAdmin && !practice && asked !== null && !ended && Number(asked) !== stage) {
+			console.warn(`[triche?] ?stage=${asked} au lieu de ${stage} : joueur ${locals.user!.id}, question ${id}`);
+		}
 		if (stage < last) {
 			const img = q.type === 'zoom' ? await zoomed(id, stage, q.image, q.solution as Point, (q.config as { zoomSteps?: number[] }).zoomSteps) : await pixelated(id, stage, q.image);
 			return new Response(new Uint8Array(img), {
