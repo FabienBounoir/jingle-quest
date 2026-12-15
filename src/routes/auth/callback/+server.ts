@@ -37,7 +37,8 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 		.insert(users)
 		.values({ email: identity.email, displayName: identity.name })
 		.onConflictDoUpdate({ target: users.email, set: { displayName: identity.name, lastLoginAt: sql`now()` } })
-		.returning({ id: users.id, avatarHidden: users.avatarHidden });
+		.returning({ id: users.id, avatarHidden: users.avatarHidden, bannedAt: users.bannedAt });
+	if (u.bannedAt) redirect(303, '/login?sso=banned');
 	// Le token ne part chez Microsoft que s'il vient de Microsoft (sinon on le fuiterait à un tiers).
 	if (isEntra() && identity.accessToken && !u.avatarHidden) await refreshAvatar(u.id, identity.accessToken);
 

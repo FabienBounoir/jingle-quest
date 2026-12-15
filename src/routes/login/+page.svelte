@@ -2,7 +2,8 @@
 	let { data } = $props();
 	const messages: Record<string, string> = {
 		error: 'Oups, la connexion a échoué. Réessaie !',
-		domain: "Ce compte ne fait pas partie de l'entreprise."
+		domain: "Ce compte ne fait pas partie de l'entreprise.",
+		banned: "Ce compte n'a plus accès au jeu."
 	};
 	const message = $derived(data.sso ? (messages[data.sso] ?? messages.error) : null);
 </script>

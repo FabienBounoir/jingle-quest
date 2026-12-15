@@ -35,7 +35,9 @@ export const users = pgTable('users', {
 	/** sha256 du jeton du lien télé de cet admin (écran géant sans connexion). null = pas de lien. */
 	screenToken: text('screen_token').unique(),
 	createdAt: tstz('created_at').notNull().defaultNow(),
-	lastLoginAt: tstz('last_login_at').notNull().defaultNow()
+	lastLoginAt: tstz('last_login_at').notNull().defaultNow(),
+	/** Joueur banni : plus de connexion, absent des classements. Ses réponses restent en base (on peut le débannir). */
+	bannedAt: tstz('banned_at')
 });
 
 export const sessions = pgTable('sessions', {

@@ -11,6 +11,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			id: users.id,
 			name: users.displayName,
 			email: users.email,
+			banned: sql<boolean>`${users.bannedAt} is not null`,
 			answered: sql<number>`count(${answers.questionId})::int`,
 			correct: sql<number>`count(${answers.questionId}) filter (where ${answers.isCorrect})::int`,
 			points: sql<number>`coalesce(sum(${answers.points}), 0)::int`,

@@ -25,7 +25,7 @@
 				<li>
 					<Avatar class="mini" userId={p.id} name={p.name} />
 					<a href="/admin/joueurs/{p.id}" class="who">
-						<span class="name">{p.name}</span>
+						<span class="name">{p.name}{#if p.banned} <span class="pill">banni</span>{/if}</span>
 						<span class="muted">{p.email}</span>
 					</a>
 					<span class="pill">{p.correct}/{p.answered} justes</span>

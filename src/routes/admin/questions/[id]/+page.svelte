@@ -476,6 +476,17 @@
 		</div>
 	</form>
 
+{#if q && locked}
+	<form method="POST" action="?/resetAnswers" use:enhance={() => ({ update }) => update({ reset: true })} class="card reset-zone">
+		<p><strong>Remettre cette question à zéro</strong> : efface les {q.answered} réponse(s) et leurs points, <em>uniquement pour cette question</em> (les autres quêtes et les rattrapages ne bougent pas). Les joueurs pourront rejouer ; le type, la solution et l’image redeviennent modifiables.</p>
+		<input type="hidden" name="expected" value={q.answered} />
+		<div class="row">
+			<label>Tape <b>EFFACER</b> <input name="confirm" autocomplete="off" required /></label>
+			<button class="btn danger small" type="submit">Effacer les réponses</button>
+		</div>
+	</form>
+{/if}
+
 {#if q}
 	<form method="POST" action="?/delete" use:enhance class="card row danger-zone">
 		<label class="check"><input type="checkbox" required /> je veux supprimer cette quête</label>
@@ -540,5 +551,6 @@
 	.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 	.step { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 	.step strong { padding: 8px 0; }
+	.reset-zone { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
 	.danger-zone { justify-content: space-between; padding: 14px 20px; }
 </style>

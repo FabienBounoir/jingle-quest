@@ -2,7 +2,9 @@
 	import { TYPE_SHORT as TYPES } from '$lib/qtypes';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { dayLabel } from '$lib/dates';
-	let { data } = $props();
+	import { enhance } from '$app/forms';
+	import Notice from '$lib/components/Notice.svelte';
+	let { data, form } = $props();
 	const STATE = {
 		ok: { label: 'réussie', cls: 'ok' },
 		part: { label: 'presque', cls: 'part' },
@@ -34,6 +36,20 @@
 	</div>
 </div>
 
+{#if data.player.bannedAt}
+	<div class="card ban">
+		<p><strong>Banni</strong> depuis le {at.format(new Date(data.player.bannedAt))} : il ne peut plus se connecter et n'apparaît plus au classement (ses réponses sont conservées).</p>
+		<form method="POST" action="?/unban" use:enhance><button class="btn small" type="submit">Débannir</button></form>
+	</div>
+{:else}
+	<form method="POST" action="?/ban" use:enhance class="card ban">
+		<label class="check"><input type="checkbox" name="confirm" required /> bannir ce joueur (déconnexion, retiré du classement)</label>
+		<button class="btn danger small" type="submit">Bannir</button>
+	</form>
+{/if}
+
+<Notice {form} />
+
 {#if data.rows.length === 0}
 	<div class="card"><p class="hand">aucune case ouverte pour l'instant.</p></div>
 {:else}
@@ -59,6 +75,14 @@
 						<div><dt>répondu</dt><dd>{at.format(new Date(r.answeredAt))}{#if r.elapsedMs !== null}{' · '}{duration(r.elapsedMs)} après l'ouverture{/if}</dd></div>
 					{/if}
 				</dl>
+				{#if answered(r) && r.questionId}
+					<form method="POST" action="?/resetAnswer" use:enhance class="reset">
+						<input type="hidden" name="questionId" value={r.questionId} />
+						<input type="hidden" name="points" value={r.points} />
+						<label class="check"><input type="checkbox" name="confirm" required /> annuler sa réponse à cette quête</label>
+						<button class="btn danger small" type="submit">Annuler ses points ({r.points})</button>
+					</form>
+				{/if}
 			</li>
 		{/each}
 	</ol>
@@ -90,5 +114,8 @@
 	dl div { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 	dt { font: 400 18px var(--font-hand); }
 	dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+	.ban { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 20px; }
+	.ban p { margin: 0; }
+	.reset { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
 	.sol dd { color: var(--green-dark); }
 </style>

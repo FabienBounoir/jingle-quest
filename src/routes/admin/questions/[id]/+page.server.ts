@@ -11,6 +11,8 @@ import { MAX_AUDIO_BYTES, cleanMp3 } from '$lib/server/audio';
 import { BadAnswer, parseAdmin, parsePoint, parseZoomSteps, sameShuffledQuestion, type TypedQuestion } from '$lib/server/questionTypes';
 import { IMAGE_TYPES, QUESTION_TYPES, STAGED_TYPES, type QuestionType } from '$lib/server/db';
 import { answerKind } from '$lib/qtypes';
+import { reloadLive } from '$lib/server/live';
+import { resetQuestionAnswers } from '$lib/server/resetQuestion';
 
 /** Photo floue, zoom à cliquer : la cible de « viser juste » arrive en champs préfixés « t » (le zoom a déjà son px/py). */
 function targetForm(fd: FormData) {
@@ -214,6 +216,22 @@ export const actions: Actions = {
 		if (typeof res !== 'number') return res;
 		if (id === null) redirect(303, `/admin/questions/${res}?created=1`);
 		return { ok: 'Quête enregistrée.' };
+	},
+
+	/** Efface les réponses de CETTE question seulement (cf. resetQuestion.ts), pour la modifier ou la remplacer. */
+	resetAnswers: async ({ request, params }) => {
+		const id = parseId(params.id);
+		if (id === null) error(404);
+		const res = await guard(async () => {
+			const fd = await request.formData();
+			if (String(fd.get('confirm') ?? '').trim().toUpperCase() !== 'EFFACER') throw new BadInput('Tape EFFACER pour confirmer.');
+			const r = await db.transaction((tx) => resetQuestionAnswers(tx, id, int(fd, 'expected', { min: 0, max: 1_000_000, label: 'Nombre de réponses' })));
+			console.info(JSON.stringify({ evt: 'question_answers_reset', questionId: id, removed: r.removed, points: r.points }));
+			await reloadLive();
+			return r;
+		});
+		if ('removed' in res) return { ok: `${res.removed} réponse(s) effacée(s) (${res.points} points retirés). Seule cette question est touchée.` };
+		return res;
 	},
 
 	delete: async ({ params }) => {

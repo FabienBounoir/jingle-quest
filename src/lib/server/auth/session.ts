@@ -27,6 +27,10 @@ export async function validateSession(token: string) {
 		.innerJoin(users, eq(sessions.userId, users.id))
 		.where(eq(sessions.id, id));
 	if (!row) return null;
+	if (row.user.bannedAt) {
+		await db.delete(sessions).where(eq(sessions.id, id));
+		return null;
+	}
 	const left = row.expiresAt.getTime() - Date.now();
 	if (left < 0) {
 		await db.delete(sessions).where(eq(sessions.id, id));

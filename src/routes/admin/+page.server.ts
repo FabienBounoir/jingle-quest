@@ -4,6 +4,7 @@ import { days, db, questions } from '$lib/server/db';
 import { BadInput, guard, hhmm, isoDate, str } from '$lib/server/form';
 import { announce, getAnnouncement } from '$lib/server/live';
 import { getSettings } from '$lib/server/settings';
+import { pushEnabled, sendToAll } from '$lib/server/push';
 import { FULL_POINTS_DAYS_MAX } from '$lib/server/game';
 import { localParts, zonedTime } from '$lib/server/tz';
 
@@ -37,7 +38,11 @@ export const actions: Actions = {
 			const fd = await request.formData();
 			const text = fd.get('clear') ? '' : str(fd, 'text', { max: 280, label: 'Annonce' });
 			announce(text);
-			return { ok: text ? 'Annonce envoyée à tous les joueurs connectés.' : 'Annonce retirée.' };
+			if (!text) return { ok: 'Annonce retirée.' };
+			if (fd.get('push') !== 'on') return { ok: 'Annonce envoyée à tous les joueurs connectés.' };
+			if (!pushEnabled()) return { ok: 'Annonce affichée, mais le push n’est pas activé sur ce serveur (clés VAPID absentes).' };
+			const r = await sendToAll({ title: (await getSettings()).eventName, body: text, url: '/', tag: 'announce' });
+			return { ok: `Annonce affichée et notification envoyée à ${r.sent} appareil(s)${r.failed ? ` (${r.failed} échec(s))` : ''}.` };
 		}),
 	day: async ({ request }) =>
 		guard(async () => {

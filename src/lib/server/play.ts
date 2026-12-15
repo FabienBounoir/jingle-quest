@@ -463,13 +463,13 @@ export async function getDayStandings(questionId: number, limit = 50) {
 		.select({ userId: users.id, name: users.displayName, points: answers.points, isCorrect: answers.isCorrect })
 		.from(answers)
 		.innerJoin(users, eq(users.id, answers.userId))
-		.where(eq(answers.questionId, questionId))
+		.where(and(eq(answers.questionId, questionId), isNull(users.bannedAt)))
 		.orderBy(sql`${answers.points} desc`, asc(answers.answeredAt))
 		.limit(limit);
 	return rows.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 
 export async function playerCount(): Promise<number> {
-	const [{ n }] = await db.select({ n: count() }).from(users);
+	const [{ n }] = await db.select({ n: count() }).from(users).where(isNull(users.bannedAt));
 	return n;
 }

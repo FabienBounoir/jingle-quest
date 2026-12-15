@@ -15,6 +15,7 @@
 	<p class="muted">S'affiche tout de suite en bannière chez tous les joueurs connectés, et chez ceux qui arrivent ensuite.</p>
 	<form method="POST" action="?/announce" use:enhance={() => ({ update }) => update({ reset: false })} class="stack">
 		<textarea name="text" rows="2" maxlength="280" placeholder="Petit souci technique, ouverture à 9h05 !" aria-label="Texte de l'annonce">{data.announcement}</textarea>
+		<label class="check"><input type="checkbox" name="push" /> envoyer aussi en notification push (aux abonnés, même appli fermée)</label>
 		<div class="row">
 			<button class="btn" type="submit">Envoyer</button>
 			{#if data.announcement}<button class="btn secondary" type="submit" name="clear" value="1" formnovalidate>Retirer</button>{/if}

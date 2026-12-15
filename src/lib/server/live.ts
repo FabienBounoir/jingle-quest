@@ -88,6 +88,7 @@ async function loadBoard() {
 		})
 		.from(answers)
 		.innerJoin(users, eq(users.id, answers.userId))
+		.where(isNull(users.bannedAt)) // les bannis n'apparaissent plus au classement
 		.groupBy(users.id);
 	state.board = new Map(rows.map((r) => [r.userId, { ...r, elapsed: Number(r.elapsed) }]));
 	const counts = await db
@@ -96,6 +97,11 @@ async function loadBoard() {
 		.groupBy(answers.questionId);
 	state.answered = new Map(counts.map((c) => [c.q, c.n]));
 	state.dirtyBoard = state.staleRanked = true;
+}
+
+/** Coupe les flux temps réel d'un joueur (ban) : il ne reçoit plus rien, la session est déjà supprimée. */
+export function dropUser(userId: string) {
+	for (const c of state.clients) if (c.userId === userId) state.clients.delete(c);
 }
 
 /** Recharge tout depuis la base (après une remise à zéro des réponses ou un import). */
