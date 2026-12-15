@@ -18,7 +18,8 @@ export const TYPE_SHORT: Record<QuestionType, string> = {
 	sixseven: 'Six Seven',
 	whack: 'Tape-taupe',
 	simon: 'Simon',
-	timing: 'Pile à l’heure'
+	timing: 'Pile à l’heure',
+	puzzle: 'Puzzle'
 };
 
 export type AnswerKind = Exclude<QuestionType, 'blur' | 'zoom'>;

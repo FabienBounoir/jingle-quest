@@ -10,6 +10,7 @@ import { ANAGRAM_MAX, ANAGRAM_MIN, WORD_MAX, WORD_MIN, WORD_POINTS, WORD_TRIES, 
 import type { QuestionType } from './db/schema';
 import { PLACE_MAX, PLACE_MIN, PLACE_TEXT_MAX } from '$lib/place';
 import { ZOOM_CROPS, ZOOM_STEPS_MAX, ZOOM_STEPS_MIN } from '$lib/blur';
+import { PUZZLE_COLS, PUZZLE_ROWS } from '$lib/puzzle';
 
 export class BadAnswer extends Error {}
 
@@ -96,6 +97,14 @@ export const TIMING_ZERO_MS = 1000;
 export const timingScore = (ms: number, target: number) => Math.max(0, Math.min(1, 1 - (Math.abs(ms - target * 1000) - TIMING_PERFECT_MS) / (TIMING_ZERO_MS - TIMING_PERFECT_MS)));
 const ratio = (n: number, goal: number) => Math.min(1, n / goal);
 
+/**
+ * Puzzle : l'image est découpée en cols × rows pièces. Une pièce porte pour numéro sa BONNE place (0 en haut à
+ * gauche, ligne par ligne) : `start[place] = numéro de la pièce posée là au départ`, déjà mélangé (aucune pièce
+ * bien placée au départ). La solution est donc toujours l'identité : rien de secret côté serveur, l'image
+ * découpée suffit au joueur, qui la voit. `preview` : miniature de l'image entière ; `hint` : une pièce bien placée se voit.
+ */
+export type PuzzleConfig = { cols: number; rows: number; start: number[]; preview: boolean; hint: boolean };
+
 /** Types avec config + solution propres (liste, photo floue et zoom passent par question_answers). */
 export type TypedQuestion = Exclude<QuestionType, 'list' | 'blur' | 'zoom'>;
 
@@ -116,7 +125,8 @@ export const TYPE_LABELS: Record<QuestionType, string> = {
 	sixseven: 'Six Seven (alterner ← →)',
 	whack: 'Tape-taupe',
 	simon: 'Simon (séquence de couleurs)',
-	timing: 'Pile à l’heure (chrono caché)'
+	timing: 'Pile à l’heure (chrono caché)',
+	puzzle: 'Puzzle (image à reconstituer)'
 };
 
 // ---------- Admin : formulaire → config + solution ----------
@@ -145,6 +155,14 @@ export function shuffledOrder(n: number): number[] {
 		[idx[i], idx[j]] = [idx[j], idx[i]];
 	}
 	return idx;
+}
+
+/** Mélange où aucune pièce ne reste à sa place (sinon un puzzle de départ rapporterait déjà des points). */
+export function shuffledNoFixedPoint(n: number): number[] {
+	for (;;) {
+		const p = shuffledOrder(n);
+		if (p.every((v, i) => v !== i)) return p;
+	}
 }
 
 /** Lettres mélangées, jamais dans l'ordre de la réponse (sinon la question se répond toute seule). */
@@ -264,6 +282,14 @@ export function parseAdmin(type: TypedQuestion, fd: FormData): { config: object;
 	}
 	if (type === 'simon') return { config: { goal: readInt(fd, 'goal', SIMON_GOAL, 'Simon : nombre de manches') } satisfies SimonConfig, solution: {} };
 	if (type === 'timing') return { config: { target: readInt(fd, 'target', TIMING_TARGET, 'Pile à l’heure : durée visée en secondes') } satisfies TimingConfig, solution: {} };
+	if (type === 'puzzle') {
+		const cols = readInt(fd, 'cols', PUZZLE_COLS, 'Puzzle : colonnes');
+		const rows = readInt(fd, 'rows', PUZZLE_ROWS, 'Puzzle : lignes');
+		return {
+			config: { cols, rows, start: shuffledNoFixedPoint(cols * rows), preview: fd.get('preview') === 'on', hint: fd.get('hint') === 'on' } satisfies PuzzleConfig,
+			solution: {}
+		};
+	}
 	if (type === 'timeline') {
 		// Les événements sont saisis dans n'importe quel ordre, chacun avec son année : c'est le serveur qui trie.
 		const labels = fd.getAll('item').map((v) => String(v).trim().replace(/\s+/g, ' '));
@@ -350,6 +376,11 @@ export function sameShuffledQuestion(type: QuestionType, prev: { config: unknown
 		if (!p.config?.left || !p.solution?.pairs) return false;
 		const asText = (q: typeof p) => q.config.left.map((l, i) => `${l}\u0001${q.config.right[q.solution.pairs[i]]}`).join('\u0000');
 		return asText(p) === asText(n);
+	}
+	if (type === 'puzzle') {
+		const p = prev.config as Partial<PuzzleConfig> | null;
+		const n = next.config as PuzzleConfig;
+		return !!p?.start && p.cols === n.cols && p.rows === n.rows && p.preview === n.preview && p.hint === n.hint;
 	}
 	if (type === 'place') {
 		const p = prev as { config: PlaceConfig; solution: PlaceSolution };
@@ -477,6 +508,15 @@ export function scoreAnswer(type: TypedQuestion, config: unknown, solution: unkn
 		if (!Number.isInteger(ms) || ms < 0 || ms > 600_000) throw new BadAnswer('Résultat invalide, recommence.');
 		return { score: timingScore(ms, target), value: { ms }, correct: Math.abs(ms - target * 1000) <= TIMING_PERFECT_MS };
 	}
+	if (type === 'puzzle') {
+		const { cols, rows } = config as PuzzleConfig;
+		const n = cols * rows;
+		// grid[place] = numéro de la pièce posée là ; une pièce est bien placée quand son numéro est sa place.
+		const grid = String(fd.get('grid') ?? '').split(',').map(Number);
+		if (grid.length !== n || new Set(grid).size !== n || grid.some((i) => !Number.isInteger(i) || i < 0 || i >= n)) throw new BadAnswer('Réponse illisible, recharge la page.');
+		const good = grid.filter((piece, place) => piece === place).length;
+		return { score: good / n, value: { grid }, correct: good === n };
+	}
 	if (type === 'place') {
 		const c = config as PlaceConfig;
 		const n = c.texts.length;
@@ -525,6 +565,10 @@ export function answerText(type: TypedQuestion, config: unknown, value: unknown)
 	if (type === 'timing') {
 		const ms = (value as { ms?: number } | null)?.ms;
 		return ms === undefined ? '?' : `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
+	}
+	if (type === 'puzzle') {
+		const grid = (value as { grid?: number[] } | null)?.grid;
+		return grid ? `${grid.filter((piece, place) => piece === place).length} pièce(s) sur ${grid.length} bien placée(s)` : '?';
 	}
 	if (type === 'place') {
 		const c = config as PlaceConfig;

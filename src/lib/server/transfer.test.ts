@@ -60,6 +60,18 @@ describe('parseExport', () => {
 		const pl = parseExport(place).questions[1] as unknown as { config: { texts: string[]; penalty: boolean }; solution: { answer: number[] } };
 		expect(pl.solution.answer.map((t) => pl.config.texts[t])).toEqual(['Café', 'Thé']); // remélangé, mais zone 1 = « Café »
 		expect(pl.config.penalty).toBe(false);
+		// Puzzle : la taille et les options passent l'export, le mélange est retiré au sort et reste sans pièce bien placée.
+		const pz = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+		pz.questions.push({ type: 'puzzle', text: 'Reconstitue', list: null, correct: [], day: null, image: { mime: 'image/png', base64: png }, config: { cols: 4, rows: 3, start: [], preview: true, hint: false }, solution: {} });
+		const pzq = parseExport(pz).questions[1] as unknown as { config: { cols: number; rows: number; start: number[]; preview: boolean; hint: boolean } };
+		expect(pzq.config).toMatchObject({ cols: 4, rows: 3, preview: true, hint: false });
+		expect([...pzq.config.start].sort((x, y) => x - y)).toEqual([...Array(12).keys()]);
+		const pzBad = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+		pzBad.questions.push({ type: 'puzzle', text: 'Trop grand', list: null, correct: [], day: null, image: { mime: 'image/png', base64: png }, config: { cols: 20, rows: 3 }, solution: {} });
+		expect(() => parseExport(pzBad)).toThrow(/Question 2 : Puzzle/);
+		const pzNoImg = valid() as ReturnType<typeof valid> & { questions: unknown[] };
+		pzNoImg.questions.push({ type: 'puzzle', text: 'Sans image', list: null, correct: [], day: null, image: null, config: { cols: 3, rows: 3 }, solution: {} });
+		expect(() => parseExport(pzNoImg)).toThrow(/besoin de son image/);
 		// Frise + audio : la frise est retriée à l'import, l'audio perd son étiquette ID3 et un faux MP3 est refusé.
 		const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 4]), Buffer.from('TIT2'), Buffer.from([0xff, 0xfb, 0x90, 0x00, 1, 2])]).toString('base64');
 		const tl = valid() as ReturnType<typeof valid> & { questions: unknown[] };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BadAnswer, answerText, fmtYear, sixSevenScore, timingScore, numberScore, parseAdmin, placeScore, type PlaceConfig, type PlaceSolution, parseZoomSteps, sameShuffledQuestion, scoreAnswer, shuffledOrder, solutionText, type MatchConfig, type MatchSolution, type OrderConfig, type OrderSolution } from './questionTypes';
+import { BadAnswer, type PuzzleConfig, shuffledNoFixedPoint, answerText, fmtYear, sixSevenScore, timingScore, numberScore, parseAdmin, placeScore, type PlaceConfig, type PlaceSolution, parseZoomSteps, sameShuffledQuestion, scoreAnswer, shuffledOrder, solutionText, type MatchConfig, type MatchSolution, type OrderConfig, type OrderSolution } from './questionTypes';
 
 const form = (entries: [string, string][]) => {
 	const fd = new FormData();
@@ -420,5 +420,64 @@ describe('Tape-taupe, Simon, Pile à l’heure', () => {
 		expect(() => tp('')).toThrow(BadAnswer);
 		expect(answerText('timing', t.config, { ms: 7123 })).toBe('7,12 s');
 		expect(solutionText('timing', t.config, t.solution)).toBe('7 s pile');
+	});
+});
+
+describe('Puzzle', () => {
+	const make = (cols: string, rows: string, extra: [string, string][] = []) => parseAdmin('puzzle', form([['cols', cols], ['rows', rows], ...extra]));
+	const cfgOf = (q: { config: object }) => q.config as PuzzleConfig;
+	const answer = (q: { config: object; solution: object }, grid: number[]) => scoreAnswer('puzzle', q.config, q.solution, form([['grid', grid.join(',')]]));
+
+	it('découpe selon la taille choisie, jusqu’à 12 × 11, et lit les options', () => {
+		const q = make('12', '11', [['preview', 'on']]);
+		expect(cfgOf(q)).toMatchObject({ cols: 12, rows: 11, preview: true, hint: false });
+		expect(cfgOf(q).start).toHaveLength(132);
+		expect(make('', '').config).toMatchObject({ cols: 3, rows: 3 }); // vide = défaut
+		expect(make('2', '2').config).toMatchObject({ cols: 2, rows: 2 });
+	});
+	it('refuse une taille hors limites ou illisible', () => {
+		for (const [c, r] of [['1', '3'], ['13', '3'], ['3', '12'], ['3', '1'], ['2.5', '3'], ['abc', '3'], ['3', '-4']]) expect(() => make(c, r)).toThrow(BadAnswer);
+	});
+	it('mélange en permutation complète, sans aucune pièce bien placée au départ', () => {
+		for (let i = 0; i < 200; i++) {
+			const { start } = cfgOf(make('3', '2'));
+			expect([...start].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+			expect(start.some((p, place) => p === place)).toBe(false);
+		}
+		const d = shuffledNoFixedPoint(2); // le seul mélange possible de 2 pièces
+		expect(d).toEqual([1, 0]);
+	});
+	it('note la part de pièces bien placées, 100 % quand tout est en place', () => {
+		const q = make('3', '2');
+		const n = 6;
+		const solved = [...Array(n).keys()];
+		expect(answer(q, solved)).toMatchObject({ score: 1, correct: true });
+		// 2 pièces échangées : 4 sur 6 bien placées
+		expect(answer(q, [1, 0, 2, 3, 4, 5]).score).toBeCloseTo(4 / 6);
+		expect(answer(q, [1, 0, 2, 3, 4, 5]).correct).toBe(false);
+		// tout décalé : aucune bien placée
+		expect(answer(q, [1, 2, 3, 4, 5, 0]).score).toBe(0);
+		// une grille déjà au départ vaut 0 (aucune pièce bien placée par construction)
+		expect(answer(q, cfgOf(q).start).score).toBe(0);
+	});
+	it('refuse une réponse mal formée (jamais comptée comme fausse)', () => {
+		const q = make('3', '2');
+		for (const g of ['', '0,1,2,3,4', '0,1,2,3,4,5,6', '0,0,1,2,3,4', '0,1,2,3,4,6', '0,1,2,3,4,-1', '0,1,2,3,4,x', '0,1,2,3,4,1.5', '0,1,2,3,4,'])
+			expect(() => scoreAnswer('puzzle', q.config, q.solution, form([['grid', g]])), g).toThrow(BadAnswer);
+		expect(() => scoreAnswer('puzzle', q.config, q.solution, form([]))).toThrow(BadAnswer);
+	});
+	it('garde le même mélange si rien ne change, en tire un autre si la taille ou les options changent', () => {
+		const a = make('4', '3', [['hint', 'on']]);
+		expect(sameShuffledQuestion('puzzle', a, make('4', '3', [['hint', 'on']]))).toBe(true);
+		expect(sameShuffledQuestion('puzzle', a, make('4', '4', [['hint', 'on']]))).toBe(false);
+		expect(sameShuffledQuestion('puzzle', a, make('4', '3'))).toBe(false); // l'aide change
+		expect(sameShuffledQuestion('puzzle', a, make('4', '3', [['hint', 'on'], ['preview', 'on']]))).toBe(false);
+		expect(sameShuffledQuestion('puzzle', { config: {}, solution: {} }, a)).toBe(false); // ancienne question sans mélange
+	});
+	it('affiche la réponse en texte', () => {
+		const q = make('3', '2');
+		expect(answerText('puzzle', q.config, { grid: [0, 1, 2, 3, 5, 4] })).toBe('4 pièce(s) sur 6 bien placée(s)');
+		expect(answerText('puzzle', q.config, null)).toBe('?');
+		expect(solutionText('puzzle', q.config, q.solution)).toBeNull(); // la révélation, c'est l'image entière
 	});
 });

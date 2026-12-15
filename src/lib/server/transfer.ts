@@ -134,6 +134,12 @@ function typedForm(type: TypedQuestion, config: unknown, solution: unknown): For
 			add('left', l);
 			add('right', (c.right ?? [])[Number((sol.pairs ?? [])[i])]);
 		});
+	} else if (type === 'puzzle') {
+		const p = c as { cols?: unknown; rows?: unknown; preview?: unknown; hint?: unknown };
+		add('cols', p.cols);
+		add('rows', p.rows);
+		if (p.preview) add('preview', 'on');
+		if (p.hint) add('hint', 'on');
 	} else if (type === 'place') {
 		(c.zones ?? []).forEach((z, i) => {
 			add('zx', z?.x);

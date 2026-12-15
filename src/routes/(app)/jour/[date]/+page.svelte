@@ -15,6 +15,7 @@
 	import SimonInput from '$lib/components/answers/SimonInput.svelte';
 	import TimingInput from '$lib/components/answers/TimingInput.svelte';
 	import TimelineInput from '$lib/components/answers/TimelineInput.svelte';
+	import PuzzleInput from '$lib/components/answers/PuzzleInput.svelte';
 	import AudioPlayer from '$lib/components/AudioPlayer.svelte';
 	import BlurImage from '$lib/components/BlurImage.svelte';
 	import { stagePoints } from '$lib/blur';
@@ -31,11 +32,12 @@
 	let ready = $state(false); // autres types : le composant de saisie dit si la réponse est complète
 	let sending = $state(false);
 	const q = $derived(data.question);
-	const cfg = $derived(q.config as { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; length?: number; letters?: string; words?: number[]; zones?: { x: number; y: number; w: number; h: number }[]; texts?: string[]; penalty?: boolean; seconds?: number; goal?: number; target?: number });
+	const cfg = $derived(q.config as { cols?: number; rows?: number; start?: number[]; preview?: boolean; hint?: boolean; options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; length?: number; letters?: string; words?: number[]; zones?: { x: number; y: number; w: number; h: number }[]; texts?: string[]; penalty?: boolean; seconds?: number; goal?: number; target?: number });
 	const kind = $derived(answerKind(q.type, q.config));
 	const listLike = $derived(kind === 'list');
 	const staged = $derived(q.type === 'blur' || q.type === 'zoom');
 	const onImage = $derived(kind === 'zone' || kind === 'pin'); // l'image est le champ de réponse
+	const isPuzzle = $derived(kind === 'puzzle'); // les pièces portent l'image ; entière seulement une fois répondu
 	const isPlace = $derived(kind === 'place'); // l'image porte les zones, gérées par PlaceInput
 	const onImage2 = $derived(staged && onImage); // photo floue, zoom : on clique sur la 2e image (ex. le plan)
 	const canSubmit = $derived(listLike ? value !== null : ready);
@@ -47,6 +49,7 @@
 	const corrected = $derived(form && 'result' in form ? form.result?.practice : null);
 	const myAnswer = $derived(corrected?.myAnswer ?? data.myAnswer);
 	const solution = $derived(corrected?.reveal ?? data.reveal);
+	const showWhole = $derived(!isPuzzle || !!myAnswer || data.ended);
 	const zonePoint = $derived(myAnswer?.value as { x: number; y: number } | null | undefined);
 	// Juste = réussi, même avec des points réduits (photo défloutée) ; points partiels = presque.
 	const verdict = $derived(!myAnswer ? null : myAnswer.isCorrect ? 'ok' : myAnswer.score > 0 ? 'part' : 'ko');
@@ -100,9 +103,9 @@
 			<BlurImage id={q.id} bind:stage={blurStage} canUnblur={!myAnswer && !data.ended} preview={data.preview} zoom={q.type === 'zoom'} points={stagePts} />
 		{/if}
 		<!-- 2e image (ex. l'objet à retrouver sur le plan) : à côté de la 1re, ou seule si la 1re sert de champ de réponse. -->
-		{#if (q.hasImage && !onImage && !staged && !isPlace) || (q.hasImage2 && !onImage2)}
+		{#if (q.hasImage && !onImage && !staged && !isPlace && showWhole) || (q.hasImage2 && !onImage2)}
 			<div class="qimgs" class:aside={onImage}>
-				{#if q.hasImage && !onImage && !staged && !isPlace}<img src={imgSrc} alt="Illustration de la question" class="qimg" />{/if}
+				{#if q.hasImage && !onImage && !staged && !isPlace && showWhole}<img src={imgSrc} alt="Illustration de la question" class="qimg" />{/if}
 				{#if q.hasImage2 && !onImage2}<img src="{imgSrc}?n=2" alt="Deuxième illustration de la question" class="qimg" />{/if}
 			</div>
 		{/if}
@@ -200,6 +203,8 @@
 					<TimingInput target={cfg.target ?? 7} bind:ready />
 				{:else if q.type === 'timeline'}
 					<TimelineInput items={cfg.items ?? []} bind:ready />
+				{:else if isPuzzle}
+					<PuzzleInput src={imgSrc} cols={cfg.cols ?? 3} rows={cfg.rows ?? 3} start={cfg.start ?? []} preview={cfg.preview ?? false} hint={cfg.hint ?? false} bind:ready />
 				{:else if isPlace}
 					<PlaceInput src={imgSrc} zones={cfg.zones ?? []} texts={cfg.texts ?? []} penalty={cfg.penalty ?? true} gain={placeGain} loss={placeLoss} bind:ready />
 				{/if}
@@ -213,7 +218,7 @@
 
 				<div class="submit">
 					{#if !data.practice}<div class="gain">
-						<span>{q.type === 'number' || q.type === 'order' || q.type === 'match' || q.type === 'place' || q.type === 'timeline' || q.type === 'sixseven' || q.type === 'whack' || q.type === 'simon' || q.type === 'timing' || kind === 'pin' ? 'jusqu’à' : 'si c’est juste :'} <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</span>
+						<span>{q.type === 'number' || q.type === 'order' || q.type === 'match' || q.type === 'place' || q.type === 'puzzle' || q.type === 'timeline' || q.type === 'sixseven' || q.type === 'whack' || q.type === 'simon' || q.type === 'timing' || kind === 'pin' ? 'jusqu’à' : 'si c’est juste :'} <strong>{potential} pts</strong>{data.fullPoints ? '' : ' (rattrapage)'}</span>
 						{#if bonusLeft > 0}
 							<div class="bar"><div style:width="{(bonusLeft / (data.scoring.bonusMinutes * 60_000)) * 100}%"></div></div>
 						{/if}

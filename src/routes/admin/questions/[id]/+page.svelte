@@ -33,6 +33,7 @@
 		{ id: 'zone', group: 'image', icon: '🖱️', label: 'Zone', short: 'cliquer au bon endroit', hint: 'cliquer au bon endroit sur l’image' },
 		{ id: 'pin', group: 'image', icon: '🎯', label: 'Viser juste', short: 'au plus près d’un point', hint: 'cliquer le plus près possible d’un point de l’image (carte, plan…), points selon la distance' },
 		{ id: 'place', group: 'image', icon: '🏷️', label: 'Placer', short: 'textes sur des zones', hint: 'poser des textes sur les bonnes zones d’une image ; une erreur peut retirer des points, une zone vide ne coûte rien' },
+		{ id: 'puzzle', group: 'image', icon: '🧩', label: 'Puzzle', short: 'remettre les pièces en place', hint: 'l’image est découpée en pièces mélangées (jusqu’à 12 × 11) que le joueur remet à leur place ; points selon les pièces bien placées' },
 		{ id: 'blur', group: 'image', icon: '🌫️', label: 'Photo floue', short: 'se défloute, coûte des points', hint: 'une photo pixellisée que le joueur défloute en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' },
 		{ id: 'zoom', group: 'image', icon: '🔍', label: 'Zoom mystère', short: 'on dézoome, coûte des points', hint: 'un détail de la photo en très gros plan, le joueur dézoome en perdant des points ; réponse dans une liste, ou un clic sur la 2e image' }
 	] as const;
@@ -48,7 +49,7 @@
 	let filter = $state('');
 
 	// Autres types : état initialisé depuis la config et la solution enregistrées.
-	type Cfg = { options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin'; zoomSteps?: number[]; zones?: { x: number; y: number; w: number; h: number }[]; texts?: string[]; penalty?: boolean; seconds?: number; goal?: number; target?: number };
+	type Cfg = { cols?: number; rows?: number; preview?: boolean; hint?: boolean; options?: string[]; unit?: string; items?: string[]; left?: string[]; right?: string[]; answer?: 'zone' | 'pin'; zoomSteps?: number[]; zones?: { x: number; y: number; w: number; h: number }[]; texts?: string[]; penalty?: boolean; seconds?: number; goal?: number; target?: number };
 	type Sol = { correct?: number; value?: number; order?: number[]; pairs?: number[]; x?: number; y?: number; w?: number; h?: number; word?: string; display?: string; target?: Sol; answer?: number[]; years?: number[]; zones?: { x: number; y: number; w: number; h: number }[] };
 	// svelte-ignore state_referenced_locally
 	const cfg0 = (data.question?.config ?? {}) as Cfg;
@@ -99,6 +100,11 @@
 	// Placer : chaque zone avec son texte juste (la config stocke les textes mélangés, la solution dit lequel va où).
 	let placeZones = $state((cfg0.zones ?? []).map((z, i) => ({ ...z, text: cfg0.texts?.[sol0.answer?.[i] ?? -1] ?? '' })));
 	let placePenalty = $state(cfg0.penalty ?? true);
+	// Puzzle : taille de la grille, aperçu du modèle, pièces bien placées visibles.
+	let puzzleCols = $state(String(cfg0.cols ?? 3));
+	let puzzleRows = $state(String(cfg0.rows ?? 3));
+	let puzzlePreview = $state(cfg0.preview ?? true);
+	let puzzleHint = $state(cfg0.hint ?? true);
 	let newImage = $state<string | null>(null);
 	let newImage2 = $state<string | null>(null);
 	const image2Src = $derived(newImage2 ?? (data.question?.hasImage2 ? `/img/q/${data.question.id}?n=2` : null));
@@ -118,8 +124,8 @@
 	const staged = $derived(type === 'blur' || type === 'zoom');
 	const onImage2 = $derived(staged && answer !== 'list');
 	const listLike = $derived(type === 'list' || (staged && answer === 'list'));
-	const needsImage = $derived(type === 'zone' || type === 'blur' || type === 'zoom' || type === 'pin' || type === 'place');
-	const drawnOn = $derived(type === 'zone' || type === 'zoom' || type === 'pin' || type === 'place'); // l'image s'affiche dans l'éditeur
+	const needsImage = $derived(type === 'zone' || type === 'blur' || type === 'zoom' || type === 'pin' || type === 'place' || type === 'puzzle');
+	const drawnOn = $derived(type === 'zone' || type === 'zoom' || type === 'pin' || type === 'place' || type === 'puzzle'); // l'image s'affiche dans l'éditeur
 	const canSave = $derived(!listLike || selected.length > 0);
 
 
@@ -436,6 +442,25 @@
 					</div>
 				{/each}
 				<p class="muted">Les joueurs les voient mélangés et les classent du plus ancien au plus récent ; les années sont dévoilées à la fin. Année négative = avant J.-C. Deux événements ne peuvent pas avoir la même année. Points selon le nombre d’événements à la bonne place.</p>
+			{:else if type === 'puzzle'}
+				<h2 id="ok-title">Le puzzle</h2>
+				<div class="grid2">
+					<label class="field"><span>colonnes (2 à 12)</span><input type="number" name="cols" min="2" max="12" bind:value={puzzleCols} readonly={locked} /></label>
+					<label class="field"><span>lignes (2 à 11)</span><input type="number" name="rows" min="2" max="11" bind:value={puzzleRows} readonly={locked} /></label>
+				</div>
+				<label class="check"><input type="checkbox" name="preview" bind:checked={puzzlePreview} onclick={(e) => locked && e.preventDefault()} /> montrer le modèle (miniature de l’image entière) pendant le jeu</label>
+				<label class="check"><input type="checkbox" name="hint" bind:checked={puzzleHint} onclick={(e) => locked && e.preventDefault()} /> cadre vert sur les pièces bien placées (aide)</label>
+				{#if imageSrc}
+					<div class="pz-prev" style:--c={Number(puzzleCols) || 1} style:--r={Number(puzzleRows) || 1}>
+						<img src={imageSrc} alt="Grille de découpe" />
+						<span class="pz-grid" aria-hidden="true"></span>
+					</div>
+				{/if}
+				<p class="muted">
+					{(Number(puzzleCols) || 0) * (Number(puzzleRows) || 0)} pièces : l’image est découpée dans le navigateur du joueur, les pièces sont mélangées (aucune n’est bien placée au départ) et il les remet en place
+					en les glissant ou en touchant deux pièces. Points selon les pièces bien placées, avec le bonus de rapidité habituel. Défaut : 3 × 3. Au-delà de 8 × 8, les pièces deviennent petites sur téléphone.
+					Le serveur ne peut pas cacher l’image (le joueur voit les pièces) : « sans modèle » rend le puzzle plus dur, pas infalsifiable. La grille en cours est gardée dans le navigateur du joueur.
+				</p>
 			{:else if type === 'place'}
 				<h2 id="ok-title">Les zones et leurs textes</h2>
 				<PlaceEditor src={imageSrc} bind:zones={placeZones} bind:penalty={placePenalty} disabled={locked} />
@@ -551,6 +576,9 @@
 	.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 	.step { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 	.step strong { padding: 8px 0; }
+	.pz-prev { position: relative; max-width: 420px; border: 3px solid var(--ink); border-radius: 8px; overflow: hidden; line-height: 0; }
+	.pz-prev img { width: 100%; height: auto; }
+	.pz-grid { position: absolute; inset: 0; background-image: linear-gradient(to right, rgb(255 255 255 / 0.85) 1px, transparent 1px), linear-gradient(to bottom, rgb(255 255 255 / 0.85) 1px, transparent 1px); background-size: calc(100% / var(--c)) calc(100% / var(--r)); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.4); }
 	.reset-zone { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
 	.danger-zone { justify-content: space-between; padding: 14px 20px; }
 </style>

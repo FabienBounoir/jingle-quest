@@ -78,15 +78,15 @@ export const listItems = pgTable(
  * dézoomant), pin (viser un point de l'image, points selon la distance), word (mot mystère façon Wordle),
  * anagram (lettres mélangées à remettre dans l'ordre), place (textes à poser sur des zones de l'image ;
  * une erreur peut retirer des points, une zone laissée vide ne coûte rien), timeline (frise : événements
- * à remettre dans l'ordre chronologique), sixseven (rythme ← →), whack (tape-taupe), simon (séquence de couleurs), timing (chrono caché à arrêter pile).
+ * à remettre dans l'ordre chronologique), sixseven (rythme ← →), whack (tape-taupe), simon (séquence de couleurs), timing (chrono caché à arrêter pile), puzzle (image découpée en cols × rows pièces mélangées à remettre en place).
  */
-export const QUESTION_TYPES = ['list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram', 'place', 'timeline', 'sixseven', 'whack', 'simon', 'timing'] as const;
+export const QUESTION_TYPES = ['list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram', 'place', 'timeline', 'sixseven', 'whack', 'simon', 'timing', 'puzzle'] as const;
 /** Types dont la réponse se choisit dans une liste (bonnes réponses dans question_answers). */
 export const LIST_TYPES: readonly QuestionType[] = ['list', 'blur', 'zoom'];
 /** Types dont l'image se dévoile par niveaux, chacun coûtant des points (niveau dans `reveals`). */
 export const STAGED_TYPES: readonly QuestionType[] = ['blur', 'zoom'];
 /** Types qui n'ont pas de sens sans image. */
-export const IMAGE_TYPES: readonly QuestionType[] = ['zone', 'blur', 'zoom', 'pin', 'place'];
+export const IMAGE_TYPES: readonly QuestionType[] = ['zone', 'blur', 'zoom', 'pin', 'place', 'puzzle'];
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export const questions = pgTable(
@@ -112,7 +112,7 @@ export const questions = pgTable(
 		/** Proposée à l'entraînement (sans points). Ignoré tant que la question est rattachée à un jour. */
 		practice: boolean('practice').notNull().default(false)
 	},
-	(t) => [check('questions_type', sql`${t.type} in ('list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram', 'place', 'timeline', 'sixseven', 'whack', 'simon', 'timing')`)]
+	(t) => [check('questions_type', sql`${t.type} in ('list', 'choice', 'number', 'order', 'zone', 'match', 'blur', 'zoom', 'pin', 'word', 'anagram', 'place', 'timeline', 'sixseven', 'whack', 'simon', 'timing', 'puzzle')`)]
 );
 
 /** Bonnes réponses d'une question (une ou plusieurs valeurs de sa liste). */
